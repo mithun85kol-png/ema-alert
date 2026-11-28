@@ -63,7 +63,7 @@ PIVOT_FETCH_MAX_PER_SECOND = 4
 # 2026-08-12 after fetch-failure warnings on ~45% of the Nifty 500
 # list). Trade-off: the full ~714-instrument fetch now takes ~3 minutes
 # instead of ~30 seconds, but nothing gets dropped.
-INTRADAY_FETCH_MAX_PER_SECOND = 4
+INTRADAY_FETCH_MAX_PER_SECOND = 8
 
 # ---------- Upstox request retry/backoff (applies to ALL Upstox calls:
 # intraday candles, daily OHLC for pivots) ----------
@@ -939,7 +939,7 @@ POSITION_75MIN_EMA_MIN_BARS = 60
 ENABLED_SCAN_MODES = {
     "full",            # Bollinger + commodity MACD + daily/monthly/EOD/day-movers/opening hooks run from this
     "opening_bias_report", "opening_bias_report_30m", "opening_bias_report_1h",
-    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
+    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
 }
 # Dividend / Bonus / Buyback / Order-win alerts (corporate_actions.py).
 CORPORATE_ACTIONS_ALERT_ENABLED = False
@@ -1330,7 +1330,7 @@ EOD_SPLIT_BY_TYPE = True          # day-end performance: MACD / Bollinger / ORB-
 BB_MSG_OPTIONS = "full"   # 2026-11-24: inside the tap block: Lot, ATM CE/PE + IV, max Call/Put OI strikes
 
 # ---- 2026-11-24: commodity Bollinger alert on 5-min candles too (5-min AND 15-min) ----
-BB_5MIN_COMMODITIES = True
+BB_5MIN_COMMODITIES = False
 BB_5MIN_LOOKBACK = 3     # last 3 closed 5-min candles are checked each run (the cron runs every 15 min)
 
 # ---- 2026-11-24: commodity + index: MACD alert OFF, only the Bollinger alert stays ----
@@ -1370,7 +1370,7 @@ BB_FIRST_CANDLE_ONLY = True
 
 # ---- 2026-11-25 (v86) ----
 BB_ONE_PER_DIRECTION = True   # same stock: after a BB alert, the next one (same direction) needs a candle close back INSIDE the band first; a direction change (bullish <-> bearish) alerts at once. Per day, per timeframe
-BB_5MIN_INDICES = True        # NIFTY 50 / NIFTY BANK / SENSEX: 5-min AND 15-min BB alerts (commodities already have both)
+BB_5MIN_INDICES = False
 
 # ---- 2026-11-25 (v88): MACD must really CROSS ----
 BB_MACD_CROSS_REQUIRED = True    # MACD line crossed its signal line on the BB candle or within BB_MACD_CROSS_LOOKBACK candles
@@ -1392,12 +1392,13 @@ BB_MACD_REQUIRED = False
 #   vol_must   : candle volume > BB_VOL_VS_PREV_MIN x the previous candle's volume (no volume data, e.g. index = passes)
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
-    "stock_15":    {"wick_max": 100, "outside_min": 0, "rsi_must": True,  "macd_must": True,  "vol_must": True,  "same_color": True},   # F&O + cash stocks, 15-min
-    "comm_idx_15": {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": True},    # commodity + index, 15-min
-    "comm_idx_5":  {"wick_max": 100, "outside_min": 0, "rsi_must": True,  "macd_must": True,  "vol_must": True,  "same_color": True},   # commodity + index, 5-min
+    # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
+    "stock_15":    {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 69
-BB_RSI_LOWER = 31
+BB_RSI_UPPER = 65
+BB_RSI_LOWER = 35
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1408,18 +1409,61 @@ BB_QUIET_CANDLES = 0   # 0 = no "first candle" requirement: any candle that clos
 BB_MACD_NEED_CROSS = False   # False = MACD only has to be above signal (bullish) / below (bearish); True = a fresh cross within BB_MACD_CROSS_LOOKBACK candles is a must
 
 # ---- BB alerts only for the day's top movers (2026-11-27) ----
-BB_TOP5_ONLY = True            # stocks: BB alert only for the top-5 gainers + top-5 losers of the first 15 min / first 30 min (indices + commodities are not filtered)
+BB_TOP5_ONLY = False      # OFF 2026-11-28: no top-5 gainer/loser list, no top-5 filter
 BB_TOP5_WINDOWS = ["15"]   # top-5 lists are built from the FIRST 15 MINUTES only (09:15-09:30), sent at TOP5_SCHEDULE["15"]; add "30" to also use the first 30 minutes
 
-BB_MOVE_FILTER = True     # stocks (F&O + cash): no BB alert once the stock already moved >= BB_MOVE_MAX_PCT %; also ALLOW any stock that moved >= BB_MOVE_MIN_PCT % (but < MAX) even if it is not in the top-5 lists
+BB_MOVE_FILTER = False    # OFF 2026-11-28: no 2-5% move filter
 BB_MOVE_MIN_PCT = 2
 BB_MOVE_MAX_PCT = 5
 BB_TOP5_APPLY_MAX = False   # False = top-5 stocks (first 15 min) get BB alerts even above 5% move; True = they also stop at BB_MOVE_MAX_PCT
 
 # ---- 15-min RSI alert for the top-5 stocks, with MONTHLY RSI support (2026-11-27) ----
-RSI75_ALERT_ENABLED = True
+RSI75_ALERT_ENABLED = False   # OFF 2026-11-28
 RSI75_UPPER = 75                 # bullish: 15-min RSI above this
 RSI75_LOWER = 25                 # bearish: 15-min RSI below this
 RSI75_MONTHLY_BULL_MIN = 60      # bullish needs monthly RSI >= this ("support")
 RSI75_MONTHLY_BEAR_MAX = 40      # bearish needs monthly RSI <= this
 RSI75_TOP5_ONLY = True           # only today's top-5 stocks (F&O list + cash list, first 15 minutes)
+
+BB_MAX_LOT_SIZE = 0     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
+
+# ---- speed (2026-11-27) ----
+BB_PREFILTER_QUOTES = False   # not needed: the stock universe is fixed (80 chosen + up to 10 from the RSI summary)
+BB_5MIN_PARALLEL = False      # commodity/index 5-min pass runs at the same time as the 15-min stock pass
+
+# ---- ONLY these 80 F&O stocks get BB / RSI alerts, top-5 and the daily BB report (2026-11-28, chosen by the user) ----
+# Empty list [] = all F&O stocks. Indices and commodities are not affected.
+BB_STOCK_WHITELIST = [
+    "AXISBANK", "BAJAJFINSV", "BAJFINANCE", "BSE", "ICICIBANK", "MUTHOOTFIN", "SBICARD", "SBIN",
+    "APLAPOLLO", "BDL", "CUMMINSIND", "HAL", "MAZDOCK", "SUPREMEIND", "ACUTAAS", "ALKEM",
+    "AUROPHARMA", "CIPLA", "DIVISLAB", "DRREDDY", "FORTIS", "GLENMARK", "LAURUSLABS", "LUPIN",
+    "MANKIND", "MAXHEALTH", "SUNPHARMA", "TORNTPHARM", "ZYDUSLIFE", "BAJAJ-AUTO", "HEROMOTOCO", "HYUNDAI",
+    "M&M", "MARUTI", "TVSMOTOR", "BRITANNIA", "HINDUNILVR", "TATACONSUM", "UNITDSPR", "ASIANPAINT",
+    "DIXON", "TITAN", "ADANIENT", "HINDALCO", "JINDALSTEL", "JSWSTEEL", "DMART", "RELIANCE",
+    "ADANIENSOL", "ADANIGREEN", "PIDILITIND", "SOLARINDS", "DLF", "GODREJPROP", "LODHA", "OBEROIRLTY",
+    "ADANIPORTS", "GRASIM", "SHREECEM", "ULTRACEMCO", "LT", "BHARTIARTL", "PAGEIND", "CHOLAFIN",
+    "HDFCBANK", "ICICIGI", "PAYTM", "POLYCAB", "WAAREEENER", "APOLLOHOSP", "BOSCHLTD", "FORCEMOT",
+    "GODREJCP", "INFY", "KPITTECH", "TATAELXSI", "TCS", "BLUESTARCO", "VOLTAS", "PIIND",
+]
+
+# ---- FINAL SYSTEM (2026-11-28) ----
+BB_5MIN_COMMODITY_FROM = "17:00"     # commodity 5-min BB alert only from this time (index 5-min runs in its normal session)
+BB_MACD_CROSS_SCAN = 300             # how far back (candles) the "last MACD cross" shown in the alert is searched
+RSI_SUMMARY_ENABLED = True           # end-of-day RSI summary report; its top 10 get BB alerts the next trading day
+RSI_SUMMARY_RUN_AFTER = "15:45"
+RSI_SUMMARY_UNTIL = "17:30"          # retried every run until today's daily candles are available
+RSI_SUMMARY_WEEKLY_MIN = 70
+RSI_SUMMARY_MONTHLY_MIN = 60
+RSI_SUMMARY_TOP_N = 10
+
+
+# 2026-11-28: ONE timeframe for every Bollinger alert (stocks, indices, commodities): 10-minute candles.
+# Candles are counted from the session start (stocks/index 09:15, MCX 09:00). 5-min passes are OFF.
+BB_TF_MINUTES = 10
+BB_5MIN_COMMODITIES = False
+BB_5MIN_INDICES = False
+BB_5MIN_PARALLEL = False
+
+# bb_live = one long-running job that scans a few seconds after every candle close (see main._run_bb_live)
+BB_LIVE_DELAY_SEC = 6       # seconds after the candle close before the pass starts
+BB_LIVE_LAG_RETRIES = 4     # re-ask Upstox (3 s apart) when the last 1-min bar is not published yet

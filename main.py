@@ -369,7 +369,31 @@ def resample_15min(df):
     return out
 
 
-def resample_75min(df, rule="75min"):
+def _bb_tf_min():
+    """Candle size (minutes) of the Bollinger alert. BB_TF_MINUTES (10) in BB-only mode, else the old 15."""
+    if getattr(config, "BB_ONLY_MODE", False):
+        try:
+            return max(1, int(getattr(config, "BB_TF_MINUTES", 15)))
+        except Exception:
+            return 15
+    return 15
+
+
+def _bb_origin(symbol):
+    """Session start the candles are counted from: MCX commodities 09:00, stocks / indices 09:15 (same as the charts)."""
+    return dt.time(9, 0) if symbol in config.COMMODITIES else dt.time(9, 15)
+
+
+def _bb_latest_closed_start(now_ist, tf_min, origin):
+    """Start time of the latest CLOSED candle of a tf_min-minute series that begins at `origin` each day (None before the first close)."""
+    base = now_ist.replace(hour=origin.hour, minute=origin.minute, second=0, microsecond=0)
+    mins = int((now_ist - base).total_seconds() // 60)
+    if mins < tf_min:
+        return None
+    return base + dt.timedelta(minutes=tf_min * (mins // tf_min - 1))
+
+
+def resample_75min(df, rule="75min", origin_time=None):
     """
     Resamples 1-minute candles to 75-minute bars, aligning each trading
     day's bins independently to the session start (09:15 IST). This
@@ -393,7 +417,7 @@ def resample_75min(df, rule="75min"):
 
     out_frames = []
     for date, day_df in df.groupby(df.index.date):
-        day_start = dt.datetime.combine(date, STOCK_SESSION_START, tzinfo=IST)
+        day_start = dt.datetime.combine(date, origin_time or STOCK_SESSION_START, tzinfo=IST)
         day_out = day_df.resample(rule, origin=day_start).agg({
             "open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum",
         }).dropna()
@@ -1888,6 +1912,10 @@ def build_full_watchlist_no_session_gate():
     return watchlist
 
 
+_LIVE_MODE = [False]     # True only inside SCAN_MODE=bb_live (one long-running job)
+_LIVE_SYNCED = [False]   # remote alert_state.json already merged once in this live job
+
+
 def _fetch_and_resample_one(symbol, instrument_key, now_ist, hist_candles=None):
     """
     Returns (symbol, df5, df75, df15) — df5 is kept for today's session
@@ -1916,6 +1944,21 @@ def _fetch_and_resample_one(symbol, instrument_key, now_ist, hist_candles=None):
     raw = fetch_1min_candles(instrument_key)
     if raw is None:
         return symbol, None, None, None
+    if _LIVE_MODE[0]:
+        # live job runs a few seconds after the candle close: if Upstox has not published the last 1-min bar(s) yet
+        # (data lag of 1-2 minutes at most), ask again a few times instead of building the candle from a partial minute set
+        for _try in range(int(getattr(config, "BB_LIVE_LAG_RETRIES", 4))):
+            try:
+                _exp = _now_ist().replace(second=0, microsecond=0) - dt.timedelta(minutes=1)   # start of the last COMPLETED 1-min bar
+                _last = raw["timestamp"].iloc[-1]
+                if _last >= _exp or _last < _exp - dt.timedelta(minutes=2):
+                    break                                  # up to date, or a dead/illiquid instrument (do not wait for it)
+                time.sleep(3)
+                _r2 = fetch_1min_candles(instrument_key)
+                if _r2 is not None:
+                    raw = _r2
+            except Exception:
+                break
     # BUG FIX (found via opening_bias_report showing mass "No data" at
     # 09:31 IST, even after the len(raw)<30-without-hist_candles fix
     # below): this used to be `len(raw) < 30`, which rejected EVERY
@@ -1953,8 +1996,13 @@ def _fetch_and_resample_one(symbol, instrument_key, now_ist, hist_candles=None):
     # appearing near the close) until it had enough history. Using
     # combined_75 here gives it the same multi-day warmup df75 already
     # gets, so it's available from the first alert of the day.
-    df15 = resample_15min(combined_75)
-    df15 = drop_unclosed_candle(df15, now_ist, candle_minutes=15)
+    _tfm = _bb_tf_min()
+    if _tfm != 15:   # BB-only mode with BB_TF_MINUTES (10): candles counted from the session start (09:15 stocks/index, 09:00 MCX)
+        df15 = resample_75min(combined_75, rule=f"{_tfm}min", origin_time=_bb_origin(symbol))
+        df15 = drop_unclosed_candle(df15, now_ist, candle_minutes=_tfm)
+    else:
+        df15 = resample_15min(combined_75)
+        df15 = drop_unclosed_candle(df15, now_ist, candle_minutes=15)
     _df5_multi = None
     if ((symbol in config.COMMODITIES and getattr(config, "BB_5MIN_COMMODITIES", False))
             or (symbol in config.INDICES and getattr(config, "BB_5MIN_INDICES", False))):
@@ -3160,7 +3208,98 @@ def send_rsi75_summary(hits, now_ist):
         print(f"RSI75 summary send failed: {e}", flush=True)
 
 
-def _run_bb_only(now_ist, only_commodities=False, n500=False):
+import threading as _threading
+_STATE_LOCK = _threading.RLock()
+_PREP_LOCK = _threading.Lock()
+
+
+def _merge_state_val(dv, v):
+    """Union two state values (lists of candle-time strings / log entries; dicts of such lists). Never loses an entry."""
+    if isinstance(v, list) and isinstance(dv, list):
+        merged = list(dv)
+        for x in v:
+            if x not in merged:
+                merged.append(x)
+        if merged and all(isinstance(x, str) for x in merged):
+            try:
+                merged = state._sorted_recent(merged, state.MAX_REMEMBERED_PER_KEY)
+            except Exception:
+                pass
+        return merged
+    if isinstance(v, dict) and isinstance(dv, dict) and "candle_time" not in v and "candle_time" not in dv:
+        out = dict(dv)
+        for k, x in v.items():
+            out[k] = _merge_state_val(dv[k], x) if k in dv else x
+        return out
+    return v
+
+
+def _save_state_merged(st):
+    """Save alert state WITHOUT overwriting what another thread of this run (the parallel 5-min pass) saved meanwhile."""
+    with _STATE_LOCK:
+        try:
+            disk = state.load_state() or {}
+        except Exception:
+            disk = {}
+        for k, v in st.items():
+            disk[k] = _merge_state_val(disk[k], v) if k in disk else v
+        state.save_state(disk)
+        for k, v in disk.items():     # keep this thread's in-memory copy in step with the file
+            st[k] = v
+
+
+def _bb_prefilter_watchlist(watchlist, pivots, now_ist, saved_state):
+    """SPEED (2026-11-27): instead of downloading the candles of ALL ~200 F&O stocks every 15 minutes, ask Upstox for the
+    last price of all of them in ONE batch call and fetch candles only for the stocks that can alert: today's top-5 members
+    (from the first-15-minute lists) + stocks that moved >= BB_MOVE_MIN_PCT (but < BB_MOVE_MAX_PCT) vs the previous close.
+    Indices and commodities are always kept. Falls back to the FULL watchlist (nothing is skipped) when the top-5 lists are not
+    built yet today or when the quote call fails / returns too little. Returns (watchlist, note)."""
+    if not getattr(config, "BB_PREFILTER_QUOTES", False):
+        return watchlist, "prefilter off"
+    today = now_ist.date().isoformat()
+    window = (getattr(config, "BB_TOP5_WINDOWS", ["15"]) or ["15"])[0]
+    if getattr(config, "BB_TOP5_ONLY", False) and not state.already_alerted(saved_state, f"TOP5_{window}", "DONE", today):
+        return watchlist, "top-5 list not built yet - full scan"
+    stocks = {s: k for s, k in watchlist.items() if s not in config.INDICES and s not in config.COMMODITIES}
+    if not stocks:
+        return watchlist, "no stocks"
+    ltp = {}
+    try:
+        keys = list(stocks.values())
+        headers = {"Authorization": f"Bearer {config.UPSTOX_ACCESS_TOKEN}", "Accept": "application/json"}
+        for i in range(0, len(keys), 100):
+            r = requests.get("https://api.upstox.com/v2/market-quote/ltp", params={"instrument_key": ",".join(keys[i:i + 100])},
+                             headers=headers, timeout=15)
+            r.raise_for_status()
+            for _name, row in ((r.json() or {}).get("data") or {}).items():
+                tok, lp = row.get("instrument_token"), row.get("last_price")
+                if tok and lp:
+                    ltp[tok] = float(lp)
+    except Exception as e:
+        return watchlist, f"quote call failed ({e}) - full scan"
+    key_to_sym = {k: s for s, k in stocks.items()}
+    got = {key_to_sym[t]: p for t, p in ltp.items() if t in key_to_sym}
+    if len(got) < 0.7 * len(stocks):
+        return watchlist, f"quotes for only {len(got)}/{len(stocks)} stocks - full scan"
+    lo, hi = float(getattr(config, "BB_MOVE_MIN_PCT", 2)), float(getattr(config, "BB_MOVE_MAX_PCT", 5))
+    keep = {}
+    for s, k in watchlist.items():
+        if s in config.INDICES or s in config.COMMODITIES:
+            keep[s] = k
+            continue
+        in_top5 = any(state.already_alerted(saved_state, f"TOP5SEL::{s}", d, today) for d in ("UP", "DOWN"))
+        pc = (pivots.get(s) or {}).get("prev_close")
+        p = got.get(s)
+        if p is None or not pc:
+            keep[s] = k                                   # unknown -> keep (never skip blindly)
+            continue
+        pct = abs(p - float(pc)) / float(pc) * 100.0
+        if in_top5 or (lo <= pct < hi):
+            keep[s] = k
+    return keep, f"prefilter: {len(keep)}/{len(watchlist)} instruments (top-5 + {lo:g}-{hi:g}% movers)"
+
+
+def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
     """BB-ONLY fast run (2026-11-25, "BB alert first priority"): fetch the watchlist and run ONLY the Bollinger scan,
     no MACD / score / report work, so the alert goes out within ~1-3 minutes of the candle close.
     SCAN_MODE=bb_fast        : F&O stocks + indices + commodities, 15-min candles
@@ -3170,17 +3309,34 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False):
         watchlist = {s: k for s, k in (build_nifty500_watchlist(now_ist) or {}).items() if s.upper() not in _fno}
     else:
         watchlist = build_watchlist(now_ist)
-    if only_commodities:   # the 5-min universe: commodities + indices
-        watchlist = {s: k for s, k in watchlist.items() if s in config.COMMODITIES or s in config.INDICES}
-    print(f"BB-only scan ({'commodity 5-min' if only_commodities else 'F&O+index+commodity 15-min'}): {len(watchlist)} instruments", flush=True)
+    if group == "B":       # MCX commodities (candles from 09:00)
+        watchlist = {s: k for s, k in watchlist.items() if s in config.COMMODITIES}
+    elif group == "A":     # stocks + indices (candles from 09:15)
+        watchlist = {s: k for s, k in watchlist.items() if s not in config.COMMODITIES}
+    if only_commodities:   # the 5-min universe: commodities (from 17:00) + indices
+        watchlist = {s: k for s, k in watchlist.items()
+                     if (s in config.COMMODITIES and _bb5_commodity_open(now_ist)) or s in config.INDICES}
+    else:                  # only the user's chosen stocks (config.BB_STOCK_WHITELIST) + indices + commodities
+        watchlist = {s: k for s, k in watchlist.items() if not _lot_too_big(s)}
+        _wl = getattr(config, "BB_STOCK_WHITELIST", None)
+        if _wl and not n500 and group in (None, "A"):
+            _miss = sorted(x for x in _wl if x.upper() not in {s.upper() for s in watchlist})
+            if _miss:
+                print(f"BB whitelist: {len(_miss)} chosen stock(s) not found in the F&O list: {_miss}", flush=True)
+    print(f"BB-only scan ({'commodity 5-min' if only_commodities else f'{_bb_tf_min()}-min group ' + str(group or 'ALL')}): {len(watchlist)} instruments", flush=True)
     if not watchlist:
         return 0
-    pivots = build_pivot_levels(watchlist)
-    hist_cache = build_hist1min_cache(watchlist)
-    dfs, failed = fetch_all(watchlist, now_ist, config.FETCH_WORKERS, hist_cache)
-    fno = instruments.get_fno_underlyings()
+    with _PREP_LOCK:
+        pivots = build_pivot_levels(watchlist)
     saved_state = state.load_state()
     _sync_state_from_remote(saved_state)
+    if not only_commodities:
+        watchlist, _note = _bb_prefilter_watchlist(watchlist, pivots, now_ist, saved_state)
+        print(f"BB-only {_note}", flush=True)
+    with _PREP_LOCK:
+        hist_cache = build_hist1min_cache(watchlist)
+    dfs, failed = fetch_all(watchlist, now_ist, config.FETCH_WORKERS, hist_cache)
+    fno = instruments.get_fno_underlyings()
     bb_hits = {"break": [], "reentry": []}
     rsi75_hits = []
     if not only_commodities:
@@ -3188,6 +3344,8 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False):
     for symbol, (df5, df75, df15) in dfs.items():
         if df15 is None or df15.empty:
             continue
+        if not only_commodities and _lot_too_big(symbol):
+            continue                                   # lot size above BB_MAX_LOT_SIZE: no alert at all
         if not only_commodities:
             _rsi75_scan(symbol, df15, now_ist, saved_state, watchlist.get(symbol), (symbol.upper() in fno), rsi75_hits)
         if not only_commodities and not _bb_stock_allowed(saved_state, symbol, df15, (pivots.get(symbol) or {}).get("prev_close"), now_ist):
@@ -3205,7 +3363,7 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False):
     if rsi75_hits:
         send_rsi75_summary(rsi75_hits, now_ist)
         n += len(rsi75_hits)
-    state.save_state(saved_state)
+    _save_state_merged(saved_state)
     if failed:
         print(f"{len(failed)} instrument(s) failed to fetch: {failed}", flush=True)
     print(f"BB-only scan done. {n} alert(s) sent.", flush=True)
@@ -4853,6 +5011,7 @@ def run_daily_bb_report(now_ist):
         watchlist = dict(instruments.resolve_fo_stock_list(None))
         if getattr(config, "DAILY_BB_UNIVERSE", "fo") == "fo+n500":
             watchlist.update(instruments.resolve_nifty500_stocks())
+        watchlist = {s: k for s, k in watchlist.items() if not _lot_too_big(s)}   # only the chosen stocks
         if not watchlist:
             print("Daily BB report: empty watchlist - skipping.", flush=True)
             return True
@@ -5408,20 +5567,17 @@ def _bb_rule_eval(d, i, bull, rule):
         rsi_ok = rsi >= float(getattr(config, "BB_RSI_UPPER", 69)) if bull else rsi <= float(getattr(config, "BB_RSI_LOWER", 31))
         gap = float(r["macd"]) - float(r["macd_sig"])
         side_ok = gap > 0 if bull else gap < 0
-        look = max(1, int(getattr(config, "BB_MACD_CROSS_LOOKBACK", 3)))
-        cross_ago, cg = None, None
+        # MACD (FINAL 2026-11-28): only the SIDE is a must (bullish: MACD above signal, bearish: below). The LAST cross in the
+        # right direction is searched back BB_MACD_CROSS_SCAN candles and only reported (how many candles ago).
+        look = max(1, int(getattr(config, "BB_MACD_CROSS_SCAN", 300)))
+        cross_ago, cross_time = None, None
         for j in range(i, max(i - look, 0), -1):
             g0 = float(d.iloc[j - 1]["macd"]) - float(d.iloc[j - 1]["macd_sig"])
             g1 = float(d.iloc[j]["macd"]) - float(d.iloc[j]["macd_sig"])
             if (bull and g0 <= 0 < g1) or ((not bull) and g0 >= 0 > g1):
-                cross_ago, cg = i - j, g1
+                cross_ago, cross_time = i - j, str(d.iloc[j]["timestamp"])
                 break
-        if getattr(config, "BB_MACD_NEED_CROSS", False):
-            macd_ok = side_ok and cross_ago is not None
-        else:
-            macd_ok = side_ok                       # MACD just has to be on the signal side (cross not needed)
-        if macd_ok and cross_ago is not None and getattr(config, "BB_MACD_CROSS_GENUINE", True) and abs(gap) + 1e-12 < abs(cg):
-            macd_ok = False
+        macd_ok = side_ok
         vol, pvol = float(r["volume"] or 0), float(p["volume"] or 0)
         vol_ratio, vol_ok = None, True
         if vol > 0 and pvol > 0:
@@ -5433,7 +5589,7 @@ def _bb_rule_eval(d, i, bull, rule):
         ok = not ((not out_ok) or (rule.get("rsi_must") and not rsi_ok) or (rule.get("macd_must") and not macd_ok)
                   or (rule.get("vol_must") and not vol_ok) or (rule.get("same_color") and not same_ok))
         return {"ok": ok, "wick_ok": wick <= float(rule.get("wick_max", 20)) + 1e-9, "wick_pct": wick, "outside_pct": out_pct, "outside_ok": out_ok,
-                "rsi": rsi, "rsi_ok": rsi_ok, "macd_ok": macd_ok, "macd_side_ok": side_ok, "macd_cross_ago": cross_ago,
+                "rsi": rsi, "rsi_ok": rsi_ok, "macd_ok": macd_ok, "macd_side_ok": side_ok, "macd_cross_ago": cross_ago, "macd_cross_time": cross_time,
                 "macd_gap": gap, "macd_gap_pct": (abs(gap) / abs(c) * 100.0) if c else None,
                 "vol_ratio": vol_ratio, "vol_ok": vol_ok, "same_ok": same_ok, "close": c,
                 "candle_time": str(r["timestamp"]), "rule": dict(rule)}
@@ -5441,12 +5597,31 @@ def _bb_rule_eval(d, i, bull, rule):
         return None
 
 
-def _bb_signal(d, i, bull, rule):
+def _bb_signal(d, i, bull, rule, name=""):
     """BB alert on candle i, or None. Alert when the candle closed outside the band, every MUST of the rule holds AND the wick is
     small. If the FIRST candle outside the band had a big wick (everything else fine), the NEXT candle - if it also closes
     outside the band and is solid - alerts instead (back-to-back two candles only). A candle that follows an already-outside
     candle for any other reason never alerts (only the first outside candle counts)."""
     cur = _bb_rule_eval(d, i, bull, rule)
+    if cur and (not cur["ok"] or not cur["wick_ok"]) and i >= len(d) - 2:
+        # DIAGNOSTIC (2026-11-27): a latest candle closed outside the band but no alert - say exactly which MUST failed
+        try:
+            why = []
+            if not cur.get("outside_ok", True):
+                why.append(f"only {cur['outside_pct']:.0f}% outside")
+            if rule.get("rsi_must") and not cur["rsi_ok"]:
+                why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {getattr(config, 'BB_RSI_UPPER', 69) if bull else getattr(config, 'BB_RSI_LOWER', 31):g})")
+            if rule.get("macd_must") and not cur["macd_ok"]:
+                why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'})")
+            if rule.get("vol_must") and not cur["vol_ok"]:
+                why.append(f"volume {cur['vol_ratio']:.2f}x of last candle (need >{getattr(config, 'BB_VOL_VS_PREV_MIN', 1.0):g}x)")
+            if rule.get("same_color") and not cur["same_ok"]:
+                why.append("previous candle not same colour")
+            if not cur["wick_ok"]:
+                why.append(f"wick {cur['wick_pct']:.0f}%")
+            print(f"BBSKIP {name} {str(d.iloc[i]['timestamp'])[:16]} {'BULL' if bull else 'BEAR'} closed outside band, NO ALERT: " + "; ".join(why), flush=True)
+        except Exception:
+            pass
     if not cur or not cur["ok"] or not cur["wick_ok"]:
         return None
     _q = int(getattr(config, "BB_QUIET_CANDLES", 4))   # none of the previous _q candles may have closed outside the band
@@ -5483,6 +5658,10 @@ def _sync_state_from_remote(saved_state):
         import json as _json, subprocess as _sp
         if not os.path.isdir(".git"):
             return
+        if _LIVE_MODE[0]:
+            if _LIVE_SYNCED[0]:
+                return
+            _LIVE_SYNCED[0] = True
         branch = _sp.check_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], text=True, timeout=20).strip()
         _sp.run(["git", "fetch", "--depth=1", "origin", branch], check=True, timeout=45, capture_output=True)
         remote = _json.loads(_sp.check_output(["git", "show", "FETCH_HEAD:alert_state.json"], text=True, timeout=20))
@@ -5501,12 +5680,19 @@ def _sync_state_from_remote(saved_state):
         print(f"[state-sync] skipped: {type(e).__name__}", flush=True)
 
 
+def _bb5_commodity_open(now_ist):
+    hh, mm = (int(x) for x in str(getattr(config, "BB_5MIN_COMMODITY_FROM", "00:00")).split(":"))
+    return now_ist.time() >= dt.time(hh, mm)
+
+
 def _bb_scan_5m(symbol, df15, now_ist, saved_state, bb_hits, instrument_key, levels):
     """Commodity 5-MIN Bollinger alert (2026-11-24), in ADDITION to the 15-min one. Same candle rule (80% outside,
     previous candle same colour, volume, MACD side), RSI info only. Last BB_5MIN_LOOKBACK closed 5-min candles are
     checked (catch-up when the cron runs every 15 min). Own state keys, same re-arm rule (needs a close back inside
     the band before the next alert). Never raises."""
     try:
+        if symbol in config.COMMODITIES and not _bb5_commodity_open(now_ist):
+            return                                        # commodity 5-min alert only from BB_5MIN_COMMODITY_FROM (17:00)
         df5m = df15.attrs.get("df5_multi") if df15 is not None else None
         if df5m is None or df5m.empty:
             return
@@ -5545,7 +5731,7 @@ def _bb_scan_5m(symbol, df15, now_ist, saved_state, bb_hits, instrument_key, lev
                     continue
                 if active or not outside:
                     continue
-                _bq = _bb_signal(d, i, bull, getattr(config, "BB_RULES", {}).get("comm_idx_5", {}))
+                _bq = _bb_signal(d, i, bull, getattr(config, "BB_RULES", {}).get("comm_idx_5", {}), symbol)
                 if _bq is None:
                     continue
                 if state.already_alerted(saved_state, f"{symbol}::BB5_BREAK", direction, ct):
@@ -5641,7 +5827,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                 outside = close > float(r["bb_up"]) if bull else close < float(r["bb_lo"])
                 _rules = getattr(config, "BB_RULES", {})
                 _rule = _rules.get("comm_idx_15" if (is_index or is_comm) else "stock_15", {})
-                _qc = _bb_signal(d, int(r.name), bull, _rule) if five_min is None else None
+                _qc = _bb_signal(d, int(r.name), bull, _rule, symbol) if five_min is None else None
                 qualifies = _qc is not None
                 rsi_ok = True   # RSI is judged inside _bb_signal (must for stocks, information for index / commodity 15-min)
                 st_ok = True
@@ -5671,13 +5857,13 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                         "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": five_min}
                 if _qc:
                     base.update(_qc)
-                    base["tf"] = "15-min"
+                    base["tf"] = f"{_bb_tf_min()}-min"
                     base["vol_ratio_prev"] = _qc.get("vol_ratio")
                 if outside and qualifies and rsi_ok and st_ok and pv_ok and not active:
                     if state.already_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct):
                         continue
                     state.mark_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct)
-                    base["chart_link"] = build_chart_link(symbol, "15-min")
+                    base["chart_link"] = build_chart_link(symbol, f"{_bb_tf_min()}-min")
                     bb_hits["break"].append(base)
                     base["log_type"] = "BB"
                     _log_orb15_for_eod(saved_state, base, symbol, instrument_key)
@@ -5860,7 +6046,7 @@ def get_corp_event_text(symbol, today=None):
 
 
 def send_bb_summary(hits, now_ist, kind):
-    """'break' = 15-min candle outside the Bollinger band (same look as the MACD alert: one short line per stock,
+    """'break' = candle (BB_TF_MINUTES) outside the Bollinger band (same look as the MACD alert: one short line per stock,
     tap to open the details; F&O stocks show Lot, ATM CE/PE + IV, max Call/Put OI strikes). 'reentry' = back inside."""
     import html as _html
     from telegram_notifier import _sector_label
@@ -5905,8 +6091,8 @@ def send_bb_summary(hits, now_ist, kind):
                 links.append(f"\U0001F4CA <a href=\"https://www.screener.in/company/{urllib.parse.quote(h['symbol'])}/consolidated/\">Screener</a>")
             mv = f" ({h['day_pct']:+.2f}%)" if h.get("day_pct") is not None else ""
             top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{sec}  " + "  \u00b7  ".join(links)
-                   + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', '15-min')}")
-            body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', '15-min')} candle)  |  {kindtxt}"]
+                   + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
+            body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', f'{_bb_tf_min()}-min')} candle)  |  {kindtxt}"]
             _ru = h.get("rule") or {}
             _wm = float(_ru.get("wick_max", 20))
             _after = "  (wick wala candle ignore, ei next solid candle e alert)" if h.get("after_wick") else ""
@@ -5920,7 +6106,9 @@ def send_bb_summary(hits, now_ist, kind):
             _ri = mk(h.get("rsi_ok"))
             body.append(f"{_ri} RSI {h['rsi']:.1f} \u00b7 {getattr(config, 'BB_RSI_UPPER', 69):g}/{getattr(config, 'BB_RSI_LOWER', 31):g}" + _tag(_ru.get("rsi_must")))
             _ca = h.get("macd_cross_ago")
-            _gp = (" \u00b7 CROSS " + ("ei candle e" if _ca == 0 else f"{_ca} candle age")) if _ca is not None else (" \u00b7 signal er upore" if bull else " \u00b7 signal er niche")
+            _ct = str(h.get("macd_cross_time") or "")
+            _cts = (_ct[11:16] if _ct[:10] == str(h["candle_time"])[:10] else _ct[8:10] + "/" + _ct[5:7] + " " + _ct[11:16]) if _ct else ""
+            _gp = (" \u00b7 last cross: " + ("ei candle e" if _ca == 0 else f"{_ca} candle age ({_cts})")) if _ca is not None else " \u00b7 last cross: onek age (data te nei)"
             body.append(f"{mk(h.get('macd_ok'))} MACD {h['macd']:.2f} / {h['macd_sig']:.2f}{_gp}" + _tag(_ru.get("macd_must")))
             if h.get("vol_ratio") is not None:
                 body.append(f"{mk(h.get('vol_ok'))} Volume {h['vol_ratio']:.1f}x of last candle" + _tag(_ru.get("vol_must")))
@@ -6127,7 +6315,7 @@ def run_top5_report(now_ist, window, dfs=None, pivots=None, saved_state=None, un
     rows = []
     for sym, tup in dfs.items():
         try:
-            if sym in config.INDICES or sym in config.COMMODITIES:
+            if sym in config.INDICES or sym in config.COMMODITIES or _lot_too_big(sym):
                 continue
             df15 = tup[2]
             if df15 is None or df15.empty:
@@ -6184,6 +6372,52 @@ def run_top5_report(now_ist, window, dfs=None, pivots=None, saved_state=None, un
 
 
 _DM_RSI_CACHE = {}
+_LOT_CACHE = {}
+_NEXT10_CACHE = {"date": None, "set": set()}
+
+
+def _rsi_next10_today(now_ist=None):
+    """Symbols the latest RSI summary (generated on an EARLIER day) picked: they get BB alerts today as well (80 + 10 = 90).
+    State keys RSINEXT::SYMBOL:UP hold the generation dates, so weekends/holidays are handled (the latest earlier report wins)."""
+    today = (now_ist or _now_ist()).date().isoformat()
+    if _NEXT10_CACHE["date"] == today:
+        return _NEXT10_CACHE["set"]
+    out = set()
+    try:
+        st = state.load_state()
+        gens = {}
+        for k, v in st.items():
+            if k.startswith("RSINEXT::") and k.endswith(":UP") and isinstance(v, list):
+                for g in v:
+                    if str(g) < today:
+                        gens.setdefault(str(g), set()).add(k[len("RSINEXT::"):-len(":UP")].upper())
+        if gens:
+            out = gens[max(gens)]
+    except Exception as e:
+        print(f"next-10 list read failed: {e}", flush=True)
+    _NEXT10_CACHE["date"], _NEXT10_CACHE["set"] = today, out
+    return out
+
+
+def _lot_too_big(symbol):
+    """True when the F&O lot size of this stock is above config.BB_MAX_LOT_SIZE (500): no alerts / no top-5 slot for it.
+    Indices/commodities and stocks without a known lot size are never blocked."""
+    if symbol in config.INDICES or symbol in config.COMMODITIES:
+        return False
+    wl = getattr(config, "BB_STOCK_WHITELIST", None)
+    if wl and symbol.upper() not in {x.upper() for x in wl} and symbol.upper() not in _rsi_next10_today():
+        return True                                  # not one of the chosen stocks (80 + yesterday's RSI-summary top 10)
+    mx = getattr(config, "BB_MAX_LOT_SIZE", 0)
+    if not mx:
+        return False
+    if not _LOT_CACHE:
+        try:
+            _LOT_CACHE.update(instruments.get_fno_lot_sizes() or {})
+        except Exception:
+            pass
+        _LOT_CACHE.setdefault("_loaded", 1)
+    lot = _LOT_CACHE.get(symbol.upper())
+    return bool(lot and int(lot) > int(mx))
 
 
 def _bb_dm_rsi(symbol, instrument_key):
@@ -6233,6 +6467,8 @@ def _bb_stock_allowed(saved_state, symbol, df15, prev_close, now_ist):
     Indices/commodities are never filtered."""
     if symbol in config.INDICES or symbol in config.COMMODITIES:
         return True
+    if not getattr(config, "BB_TOP5_ONLY", False) and not getattr(config, "BB_MOVE_FILTER", False):
+        return True                                   # no top-5 / move filter any more: every chosen stock may alert
     pct = _bb_move_pct(df15, prev_close, now_ist)
     mx = float(getattr(config, "BB_MOVE_MAX_PCT", 5))
     if getattr(config, "BB_TOP5_ONLY", False) and _bb_top5_ok(saved_state, symbol, now_ist):
@@ -6271,7 +6507,7 @@ def _bb_top5_step(now_ist, dfs, pivots, saved_state, uni="F&O"):
             run_top5_report(now_ist, window, dfs=dfs, pivots=pivots, saved_state=saved_state, uni=uni)
         except Exception as e:
             print(f"Top5 {window} failed: {e}", flush=True)
-        state.save_state(saved_state)
+        _save_state_merged(saved_state)
 
 
 def maybe_run_top5_once_a_day(now_ist):
@@ -6428,12 +6664,259 @@ def _run_telegram_test():
         sys.exit(1)
 
 
+# ---------- END-OF-DAY RSI SUMMARY (2026-11-28) ----------
+def _delivery_hist(now_ist, trading_days=15):
+    """[(date, {symbol: delivery %})] newest first - NSE bhavcopy, up to `trading_days` trading days (today's file only exists late evening)."""
+    out = []
+    for back in range(0, 40):
+        if len(out) >= trading_days:
+            break
+        d = now_ist.date() - dt.timedelta(days=back)
+        if d.weekday() >= 5:
+            continue
+        try:
+            data = delivery_data._fetch_bhavcopy_for_date(d)
+        except Exception:
+            data = None
+        if data:
+            out.append((d.isoformat(), data))
+    return out
+
+
+def _delivery_flags(hist, symbol):
+    """(daily_up, weekly_up, latest_pct) - daily: latest day's delivery % above its own average of the days before;
+    weekly: average of the latest 5 days above the average of the 5 days before. None = data missing."""
+    vals = [h[1].get(symbol) for h in hist]
+    vals = [v for v in vals if v is not None]
+    daily_up = weekly_up = None
+    if len(vals) >= 6:
+        daily_up = vals[0] > (sum(vals[1:]) / len(vals[1:]))
+    if len(vals) >= 8:
+        a, b = vals[:5], vals[5:10]
+        weekly_up = (sum(a) / len(a)) > (sum(b) / len(b))
+    return daily_up, weekly_up, (vals[0] if vals else None)
+
+
+def _rsi_summary_metrics(history):
+    """Daily/weekly/monthly RSI, volume vs 20-day average, daily MACD cross - from the daily candles. None if too little data."""
+    if not history or len(history) < 60:
+        return None
+    df = pd.DataFrame(history)
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+    closes = df["close"].astype(float)
+    daily = _rsi_series(closes.tolist()).iloc[-1]
+    wk = df.set_index("date").resample("W-FRI").agg({"close": "last", "volume": "sum"}).dropna()
+    weekly = _rsi_series(wk["close"].astype(float).tolist()).iloc[-1] if len(wk) > 20 else None
+    mi = get_monthly_rsi_info(history)
+    monthly = float(mi["rsi"]) if mi else None
+    vols = df["volume"].astype(float)
+    base = vols.iloc[-21:-1].mean() if len(vols) > 21 else None
+    vol_ratio = (float(vols.iloc[-1]) / float(base)) if base and base > 0 else None
+    ema = lambda x, n: x.ewm(span=n, adjust=False).mean()
+    macd = ema(closes, 12) - ema(closes, 26)
+    gap = macd - ema(macd, 9)
+    cross_days = None
+    for j in range(len(gap) - 1, max(len(gap) - 4, 0), -1):          # cross on today or the 2 days before
+        if gap.iloc[j - 1] <= 0 < gap.iloc[j]:
+            cross_days = len(gap) - 1 - j
+            break
+    return {"daily": None if pd.isna(daily) else float(daily), "weekly": None if (weekly is None or pd.isna(weekly)) else float(weekly),
+            "monthly": monthly, "vol_ratio": vol_ratio, "macd_cross_days": cross_days, "macd_above": bool(gap.iloc[-1] > 0),
+            "close": float(closes.iloc[-1])}
+
+
+def _rsi_summary_score(m, daily_up, weekly_up, above_vwap):
+    """Score out of 100. RSI = 50 (weekly 20, monthly 15, daily 15), volume 15, daily MACD 15, delivery 10, VWAP 10."""
+    part = lambda rsi, w: 0.0 if rsi is None else w * max(0.0, min(1.0, (rsi - 50.0) / 40.0))
+    sc = part(m["weekly"], 20) + part(m["monthly"], 15) + part(m["daily"], 15)
+    if m["vol_ratio"] is not None:
+        sc += 15 * max(0.0, min(1.0, m["vol_ratio"] - 1.0))
+    sc += 15 if m["macd_cross_days"] is not None else (7.5 if m["macd_above"] else 0)
+    sc += (5 if daily_up else 0) + (5 if weekly_up else 0)
+    sc += 10 if above_vwap else 0
+    return sc
+
+
+def run_rsi_summary_report(now_ist):
+    """End-of-day RSI summary: F&O stocks OUTSIDE the chosen 80 with weekly RSI > 70 and monthly RSI > 60, ranked by a score
+    (RSI first). The top 10 are sent and get BB alerts on the NEXT trading day (80 + 10 = 90). Returns True when finished
+    (False = today's daily candles are not ready yet, retry next run). Never raises."""
+    import html as _html
+    from telegram_notifier import _sector_label
+    try:
+        today = now_ist.date().isoformat()
+        chosen = {x.upper() for x in (getattr(config, "BB_STOCK_WHITELIST", None) or [])}
+        watch = {s: k for s, k in instruments.resolve_fo_stock_list(None).items() if s.upper() not in chosen}
+        if not watch:
+            print("RSI summary: empty universe - skipping.", flush=True)
+            return True
+        histories, failed = _fetch_daily_histories(watch, int(getattr(config, "MONTHLY_RSI_HISTORY_LOOKBACK_DAYS", 1800)), include_today=True)
+        n_today = sum(1 for h in histories.values() if str(h[-1]["date"])[:10] == today)
+        if not histories or n_today < 0.7 * len(histories):
+            print(f"RSI summary: today's daily candle not ready yet ({n_today}/{len(histories)}) - will retry.", flush=True)
+            return False
+        wmin, mmin = float(config.RSI_SUMMARY_WEEKLY_MIN), float(config.RSI_SUMMARY_MONTHLY_MIN)
+        cands = {}
+        for sym, h in histories.items():
+            try:
+                if str(h[-1]["date"])[:10] != today:
+                    continue
+                m = _rsi_summary_metrics(h)
+                if m and m["weekly"] is not None and m["monthly"] is not None and m["weekly"] > wmin and m["monthly"] > mmin:
+                    cands[sym] = m
+            except Exception as e:
+                print(f"RSI summary metrics failed for {sym}: {e}", flush=True)
+        print(f"RSI summary: {len(cands)} stock(s) pass weekly>{wmin:g} & monthly>{mmin:g}", flush=True)
+        dh = _delivery_hist(now_ist) if cands else []
+        scored = []
+        for sym, m in cands.items():
+            above_vwap, vw = None, None
+            try:
+                _s, df5, _d75, _d15 = _fetch_and_resample_one(sym, watch[sym], now_ist, None)
+                t5 = df5[df5["timestamp"].dt.date == now_ist.date()] if df5 is not None else None
+                vw = compute_session_vwap(t5) if t5 is not None and len(t5) else None
+                above_vwap = (m["close"] > vw) if vw else None
+            except Exception as e:
+                print(f"RSI summary VWAP failed for {sym}: {e}", flush=True)
+            d_up, w_up, dpct = _delivery_flags(dh, sym) if dh else (None, None, None)
+            scored.append(dict(m, symbol=sym, vwap=vw, above_vwap=above_vwap, d_up=d_up, w_up=w_up, deliv=dpct,
+                               score=_rsi_summary_score(m, d_up, w_up, above_vwap)))
+        scored.sort(key=lambda r: -r["score"])
+        top = scored[:int(config.RSI_SUMMARY_TOP_N)]
+        st = state.load_state()
+        _sync_state_from_remote(st)
+        for r in top:
+            state.mark_alerted(st, f"RSINEXT::{r['symbol']}", "UP", today)
+        if not top:
+            state.mark_alerted(st, "RSINEXT::-NONE-", "UP", today)      # clears yesterday's extra stocks
+        state.mark_alerted(st, "RSI_SUMMARY", "DONE", today)
+        _save_state_merged(st)
+        lots = instruments.get_fno_lot_sizes() or {}
+        yn = lambda v: "\u2705" if v else ("\u274C" if v is False else "\u2796")
+        head = [f"\U0001F4CA <b>RSI SUMMARY</b> \u2014 Weekly RSI &gt; {wmin:g} &amp; Monthly RSI &gt; {mmin:g}  ({now_ist.strftime('%d %b')})   <i>{_html.escape(BUILD_TAG_SHORT())}</i>",
+                f"<i>{len(scored)} F&amp;O stock pass korlo (tomar 80 er baire) \u00b7 top {len(top)} niche \u00b7 kal ei {len(top)} stock er BB alert ashbe</i>"]
+        body = []
+        for i, r in enumerate(top, 1):
+            sec = _html.escape(_sector_label(r["symbol"]) or "Other")
+            lot = lots.get(r["symbol"].upper())
+            vol = f"{r['vol_ratio']:.1f}x" if r["vol_ratio"] is not None else "n/a"
+            mc = ("cross " + ("aaj" if r["macd_cross_days"] == 0 else f"{r['macd_cross_days']} din age")) if r["macd_cross_days"] is not None else ("signal er upore" if r["macd_above"] else "signal er niche")
+            body.append(f"\n{i}. <b>{_html.escape(r['symbol'])}</b> <b>[F&amp;O]</b> <i>({sec})</i> \u00b7 Score <b>{r['score']:.0f}</b>"
+                        + (f" \u00b7 Lot {int(lot)}" if lot else "") + f"  <a href=\"{build_chart_link(r['symbol'])}\">Chart</a>")
+            body.append(f"   RSI  D {r['daily']:.1f} \u00b7 W {r['weekly']:.1f} \u00b7 M {r['monthly']:.1f}")
+            body.append(f"   {yn(r['vol_ratio'] is not None and r['vol_ratio'] > 1)} Vol {vol} (20d avg) \u00b7 {yn(r['macd_cross_days'] is not None or r['macd_above'])} MACD {mc}")
+            body.append(f"   {yn(r['d_up'])} Delivery daily \u00b7 {yn(r['w_up'])} weekly \u00b7 {yn(r['above_vwap'])} Price VWAP er upore")
+        if not top:
+            body.append("\nAj kono stock er weekly ar monthly RSI duto-i shorto pass kore nai. Kal sudhu tomar 80 stock.")
+        from telegram_notifier import _post_html_chunks
+        _post_html_chunks(head, body, "RSI summary")
+        return True
+    except Exception as e:
+        print(f"RSI summary failed: {e}", flush=True)
+        return True
+
+
+def maybe_run_rsi_summary_once_a_day(now_ist):
+    """RSI summary once a day at the first run at/after RSI_SUMMARY_RUN_AFTER (retried until RSI_SUMMARY_UNTIL)."""
+    if not getattr(config, "RSI_SUMMARY_ENABLED", False) or now_ist.weekday() >= 5:
+        return
+    a = [int(x) for x in config.RSI_SUMMARY_RUN_AFTER.split(":")]
+    u = [int(x) for x in config.RSI_SUMMARY_UNTIL.split(":")]
+    if not (dt.time(*a) <= now_ist.time() <= dt.time(*u)):
+        return
+    today = now_ist.date().isoformat()
+    st = state.load_state()
+    if state.already_alerted(st, "RSI_SUMMARY", "DONE", today):
+        return
+    run_rsi_summary_report(now_ist)
+
+
+def _run_bb_live():
+    """SCAN_MODE=bb_live (2026-11-28): ONE long-running job instead of a cron run per candle. It prepares everything once
+    (instrument list, pivots, history cache), then wakes up BB_LIVE_DELAY_SEC seconds after every closed candle (stocks +
+    indices: 09:15, 09:25 ...; MCX: 09:00, 09:10 ...) and runs only the Bollinger pass for that group. No GitHub queue /
+    pip-install delay per candle, so the alert goes out ~15-40 s after the candle close. The job stops at the end of its
+    segment (14:30 / 20:00 / 23:40 IST) because one GitHub job may run at most 6 hours; cron-job.org starts the next one."""
+    _LIVE_MODE[0] = True
+    tfm = _bb_tf_min()
+    delay = dt.timedelta(seconds=int(getattr(config, "BB_LIVE_DELAY_SEC", 6)))
+    now = _now_ist()
+    if now.weekday() >= 5:
+        print("Weekend - bb_live nothing to do.", flush=True)
+        return
+    end_t = next((t for t in (dt.time(14, 30), dt.time(20, 0), dt.time(23, 40)) if now.time() < t), None)
+    if end_t is None:
+        print(f"bb_live: {now.strftime('%H:%M')} IST is after the last segment - nothing to do.", flush=True)
+        return
+    end_dt = now.replace(hour=end_t.hour, minute=end_t.minute, second=0, microsecond=0)
+    print(f"bb_live started {now.strftime('%H:%M:%S')} IST, {tfm}-min candles, runs until {end_t.strftime('%H:%M')} IST", flush=True)
+    try:   # one-time preparation so the passes themselves are fast
+        _sync_state_from_remote(state.load_state())
+        wl = build_watchlist(now)
+        with _PREP_LOCK:
+            wl = {s: k for s, k in wl.items() if not _lot_too_big(s)}
+            build_pivot_levels(wl)
+            build_hist1min_cache(wl)
+        print(f"bb_live warm-up done: {len(wl)} instruments", flush=True)
+    except Exception as e:
+        print(f"bb_live warm-up failed (passes will prepare themselves): {e}", flush=True)
+    groups = (("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40)),
+              ("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40)))
+    done, rsi_try, rsi_thr = set(), None, None
+    while True:
+        now = _now_ist()
+        if now >= end_dt:
+            break
+        nxt = [end_dt]
+        for g, org, insess in groups:
+            cs0 = _bb_latest_closed_start(now, tfm, org)
+            if cs0 is None:
+                nxt.append(now.replace(hour=org.hour, minute=org.minute, second=0, microsecond=0) + dt.timedelta(minutes=tfm) + delay)
+                continue
+            close = cs0 + dt.timedelta(minutes=tfm)
+            key = cs0.strftime("%Y-%m-%d %H:%M:00") + f"|{g}"
+            nxt.append(close + dt.timedelta(minutes=tfm) + delay)
+            if key in done or not insess(now) or now < close + delay:
+                if key not in done and now < close + delay:
+                    nxt.append(close + delay)
+                continue
+            done.add(key)
+            try:
+                _st = state.load_state()
+                if state.already_alerted(_st, "BB15_PASS", "DONE", key):
+                    continue                               # an earlier job already did this candle
+                state.mark_alerted(_st, "BB15_PASS", "DONE", key)
+                _save_state_merged(_st)
+                t0 = time.time()
+                _run_bb_only(now, group=g)
+                print(f"bb_live pass {key} took {time.time() - t0:.0f}s (candle closed {close.strftime('%H:%M:%S')}, started {now.strftime('%H:%M:%S')})", flush=True)
+            except Exception as e:
+                import traceback
+                print(f"bb_live pass {key} failed: {e}\n{traceback.format_exc()}", flush=True)
+        try:   # end-of-day RSI summary in a background thread (never delays a candle pass)
+            if (getattr(config, "RSI_SUMMARY_ENABLED", False) and (rsi_thr is None or not rsi_thr.is_alive())
+                    and (rsi_try is None or (now - rsi_try).total_seconds() > 600)):
+                rsi_try = now
+                rsi_thr = _threading.Thread(target=lambda n=now: maybe_run_rsi_summary_once_a_day(n), name="rsi_summary", daemon=True)
+                rsi_thr.start()
+        except Exception as e:
+            print(f"RSI summary thread failed: {e}", flush=True)
+        wake = min(nxt)
+        while True:
+            left = (wake - _now_ist()).total_seconds()
+            if left <= 0:
+                break
+            time.sleep(min(left, 20))
+    print(f"bb_live finished {_now_ist().strftime('%H:%M:%S')} IST", flush=True)
+
+
 def _run_periodic_reports(now_ist):
     """Once-a-day reports (daily MACD, daily BB, top-5, opening 15/30/60, day movers, EOD ...). They run AFTER the alert
     scans since 2026-11-25: they fetch the whole F&O list and used to delay the 15-min alerts by 10+ minutes."""
     if getattr(config, "BB_ONLY_MODE", False):
-        # BB-only mode: only the Daily BB report and the day-end performance (BB alerts) stay on.
-        for _fn, _nm in ((maybe_run_daily_bb_once_a_day, "Daily BB"), (maybe_run_eod_report_once_a_day, "EOD report")):
+        # FINAL (2026-11-28): only the end-of-day RSI summary stays (Daily BB report, performance report, top-5 are OFF).
+        for _fn, _nm in ((maybe_run_rsi_summary_once_a_day, "RSI summary"),):
             try:
                 _fn(now_ist)
             except Exception as e:
@@ -6530,6 +7013,9 @@ def _run_inner():
     mode = os.environ.get("SCAN_MODE", "full")
     if mode not in getattr(config, "ENABLED_SCAN_MODES", {mode}):
         print(f"SCAN_MODE={mode} is switched off (config.ENABLED_SCAN_MODES) — nothing sent.", flush=True)
+        return
+    if mode == "bb_live":
+        _run_bb_live()
         return
     if mode == "commodity_bb":
         if not (dt.time(9, 0) <= now_ist.time() <= dt.time(23, 35)) or now_ist.weekday() >= 5:
@@ -6784,27 +7270,55 @@ def _run_inner():
         # ONLY the Bollinger alert (everything else is off).
         # 1) 5-min candles for index + commodity (quick, every run).  2) 15-min candles for everything, once per closed
         # 15-min candle (first run after it closes), so a 5-minute cron does not repeat the heavy stock scan.
+        t5 = None
         if getattr(config, "BB_5MIN_COMMODITIES", False) or getattr(config, "BB_5MIN_INDICES", False):
-            try:
-                _run_bb_only(now_ist, only_commodities=True)
-            except Exception as e:
-                print(f"BB 5-min scan failed (non-blocking): {e}", flush=True)
-        _fl = now_ist.replace(second=0, microsecond=0)
-        _fl = _fl - dt.timedelta(minutes=_fl.minute % 15)
-        _cs = (_fl - dt.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:00")   # start of the latest CLOSED 15-min candle
-        _st = state.load_state()
-        _sync_state_from_remote(_st)
-        if state.already_alerted(_st, "BB15_PASS", "DONE", _cs):
-            print(f"15-min BB pass for candle {_cs} already done - skipping the stock scan.", flush=True)
-            return
-        state.mark_alerted(_st, "BB15_PASS", "DONE", _cs)
-        state.save_state(_st)
-        _run_bb_only(now_ist)
-        if getattr(config, "BB_ONLY_INCLUDE_N500", True) and getattr(config, "BB_ALERT_STOCKS", True) and _in_stock_session(now_ist):
-            try:
-                _run_bb_only(now_ist, n500=True)
-            except Exception as e:
-                print(f"BB-only Nifty 500 scan failed (non-blocking): {e}", flush=True)
+            def _five():
+                try:
+                    _run_bb_only(now_ist, only_commodities=True)
+                except Exception as e:
+                    print(f"BB 5-min scan failed (non-blocking): {e}", flush=True)
+            if getattr(config, "BB_5MIN_PARALLEL", True):
+                t5 = _threading.Thread(target=_five, name="bb5", daemon=True)   # runs at the same time as the 15-min stock pass
+                t5.start()
+            else:
+                _five()
+        try:
+            # One pass per closed candle and group: A = stocks + indices (candles 09:15, 09:25 ...), B = MCX commodities
+            # (09:00, 09:10 ...). With a 5-minute cron every run finds at most one new candle per group; a delayed run
+            # catches up because the marker is per (group, candle).
+            _tfm = _bb_tf_min()
+            _st = state.load_state()
+            _sync_state_from_remote(_st)
+            _todo = []
+            for _g, _org, _ok in (("A", dt.time(9, 15), _in_stock_session(now_ist)),
+                                  ("B", dt.time(9, 0), _in_commodity_session(now_ist))):
+                if not _ok:
+                    continue
+                _cs0 = _bb_latest_closed_start(now_ist, _tfm, _org)
+                if _cs0 is None:
+                    continue
+                _cs = _cs0.strftime("%Y-%m-%d %H:%M:00") + f"|{_g}"
+                if state.already_alerted(_st, "BB15_PASS", "DONE", _cs):
+                    print(f"{_tfm}-min BB pass {_cs} already done - skipping.", flush=True)
+                    continue
+                state.mark_alerted(_st, "BB15_PASS", "DONE", _cs)
+                _todo.append(_g)
+            if not _todo:
+                return
+            _save_state_merged(_st)
+            for _g in _todo:
+                try:
+                    _run_bb_only(now_ist, group=_g)
+                except Exception as e:
+                    print(f"BB {_tfm}-min pass {_g} failed: {e}", flush=True)
+            if "A" in _todo and getattr(config, "BB_ONLY_INCLUDE_N500", True) and getattr(config, "BB_ALERT_STOCKS", True) and _in_stock_session(now_ist):
+                try:
+                    _run_bb_only(now_ist, n500=True)
+                except Exception as e:
+                    print(f"BB-only Nifty 500 scan failed (non-blocking): {e}", flush=True)
+        finally:
+            if t5 is not None:
+                t5.join(timeout=600)
         return
     _, fo_failed, fo_total, fo_ds_hits, fo_ts_hits = run_fo_scan(now_ist)
     try:   # F&O alerts go out NOW, not after the Nifty 500 scan
