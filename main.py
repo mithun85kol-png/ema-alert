@@ -2019,6 +2019,8 @@ def _fetch_and_resample_one(symbol, instrument_key, now_ist, hist_candles=None):
         _today_raw = raw[raw["timestamp"].dt.date == _last_day]
         df15.attrs["first_minute"] = _today_raw["timestamp"].iloc[0]
         df15.attrs["last_minute"] = _today_raw["timestamp"].iloc[-1]
+        if _LIVE_MODE[0] or getattr(config, "BB_ONLY_MODE", False):
+            df15.attrs["raw_today"] = _today_raw[["timestamp", "open", "high", "low", "close", "volume"]].copy()   # ORB 15 range + VWAP
     except Exception:
         pass
 
@@ -3338,6 +3340,7 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
     dfs, failed = fetch_all(watchlist, now_ist, config.FETCH_WORKERS, hist_cache)
     fno = instruments.get_fno_underlyings()
     bb_hits = {"break": [], "reentry": []}
+    orb10_hits = []
     rsi75_hits = []
     if not only_commodities:
         _bb_top5_step(now_ist, dfs, pivots, saved_state, uni=("Cash" if n500 else "F&O"))
@@ -3351,6 +3354,9 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
         if not only_commodities and not _bb_stock_allowed(saved_state, symbol, df15, (pivots.get(symbol) or {}).get("prev_close"), now_ist):
             continue
         levels = pivots.get(symbol)
+        if (getattr(config, "ORB10_ENABLED", False) and not only_commodities and group != "B"
+                and symbol not in config.INDICES and symbol not in config.COMMODITIES):
+            _orb10_scan(symbol, df15, (levels or {}).get("prev_close"), now_ist, saved_state, symbol.upper() in fno, watchlist.get(symbol), orb10_hits)
         if only_commodities:
             _bb_scan_5m(symbol, df15, now_ist, saved_state, bb_hits, watchlist.get(symbol), levels)
         else:
@@ -3360,6 +3366,9 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
         if _hits:
             send_bb_summary(_hits, now_ist, _k)
             n += len(_hits)
+    if orb10_hits:
+        send_orb10_summary(orb10_hits, now_ist)
+        n += len(orb10_hits)
     if rsi75_hits:
         send_rsi75_summary(rsi75_hits, now_ist)
         n += len(rsi75_hits)
@@ -5330,6 +5339,132 @@ def send_orb_summary(hits, now_ist, window_min):
             print(f"ORB{window_min} summary send failed: {e}", flush=True)
 
 
+def _lot_size(symbol):
+    """F&O lot size of a stock (cached), or None when unknown."""
+    try:
+        if not _LOT_CACHE:
+            _LOT_CACHE.update(instruments.get_fno_lot_sizes() or {})
+            _LOT_CACHE.setdefault("_loaded", 1)
+        v = _LOT_CACHE.get(symbol.upper())
+        return int(v) if v else None
+    except Exception:
+        return None
+
+
+def _vwap_at(df, candle_ts):
+    """Session VWAP at the END of the alert candle from today's 1-min bars (None if there is no volume / no data)."""
+    try:
+        raw = df.attrs.get("raw_today") if df is not None else None
+        if raw is None or raw.empty:
+            return None
+        t = pd.to_datetime(raw["timestamp"])
+        ct = pd.Timestamp(candle_ts)
+        end = ct + pd.Timedelta(minutes=_bb_tf_min())
+        part = raw[(t.dt.date == ct.date()) & (t < end)]
+        if part.empty or float(part["volume"].sum()) <= 0:
+            return None
+        v = compute_session_vwap(part)
+        return float(v) if v else None
+    except Exception:
+        return None
+
+
+def _orb_info(df, candle_ts, close):
+    """ORB 15 INFORMATION for a BB alert on a stock: today's 09:15-09:30 high/low (from the 1-min data) and the session VWAP at
+    the end of the alert candle. None when the data is not there (never raises)."""
+    try:
+        raw = df.attrs.get("raw_today") if df is not None else None
+        if raw is None or raw.empty:
+            return None
+        t = pd.to_datetime(raw["timestamp"])
+        ct = pd.Timestamp(candle_ts)
+        day = ct.date()
+        win = raw[(t.dt.date == day) & (t.dt.time >= dt.time(9, 15)) & (t.dt.time < dt.time(9, 30))]
+        if len(win) < int(getattr(config, "ORB10_MIN_WINDOW_BARS", 13)):
+            return None
+        end = ct + pd.Timedelta(minutes=_bb_tf_min())
+        vw = compute_session_vwap(raw[(t.dt.date == day) & (t < end)])
+        return {"hi": float(win["high"].max()), "lo": float(win["low"].min()), "vwap": float(vw) if vw else None}
+    except Exception:
+        return None
+
+
+def _orb10_scan(symbol, d10, prev_close, now_ist, saved_state, is_fno, instrument_key, hits):
+    """ORB 15 on 10-MIN candles (2026-11-29): range = high/low of 09:15-09:30 (from the 1-min data). The first 10-min candle
+    (09:15-09:25) is ignored; from the 2nd candle (09:25-09:35, closes 09:35) on, a candle that CLOSES above the range high AND
+    above the session VWAP (bullish) or below the range low AND below VWAP (bearish) alerts, once per stock per day per
+    direction. The last 2 closed candles are checked (catch-up). Never raises."""
+    try:
+        raw = d10.attrs.get("raw_today") if d10 is not None else None
+        if raw is None or raw.empty:
+            return
+        day = now_ist.date()
+        t = pd.to_datetime(raw["timestamp"])
+        o9 = dt.time(9, 15)
+        win = raw[(t.dt.date == day) & (t.dt.time >= o9) & (t.dt.time < dt.time(9, 30))]
+        if len(win) < int(getattr(config, "ORB10_MIN_WINDOW_BARS", 13)):
+            return                                          # 09:15-09:30 not complete / not published yet
+        hi, lo = float(win["high"].max()), float(win["low"].min())
+        today = d10[d10["timestamp"].dt.date == day]
+        today = today[today["timestamp"].dt.time >= dt.time(9, 25)]     # candles that close after the 15-min range ended
+        if today.empty:
+            return
+        for _, r in today.tail(2).iterrows():
+            ct = pd.Timestamp(r["timestamp"])
+            end = ct + pd.Timedelta(minutes=_bb_tf_min())
+            close = float(r["close"])
+            part = raw[(t.dt.date == day) & (t < end)]
+            vwap = compute_session_vwap(part)
+            if not vwap:
+                continue
+            if close > hi and close > vwap:
+                direction = "BULLISH"
+            elif close < lo and close < vwap and getattr(config, "ORB15_BEARISH_ENABLED", True):
+                direction = "BEARISH"
+            else:
+                continue
+            key = f"{symbol}::ORB10"
+            if state.already_alerted(saved_state, key, direction, day.isoformat()):
+                continue
+            state.mark_alerted(saved_state, key, direction, day.isoformat())
+            pct = ((close - float(prev_close)) / float(prev_close) * 100.0) if prev_close else None
+            hits.append({"symbol": symbol, "direction": direction, "close": close, "pct": pct, "range_high": hi, "range_low": lo,
+                         "vwap": float(vwap), "candle_time": str(ct), "is_fno": is_fno, "chart_link": build_chart_link(symbol, "10-min")})
+            break
+    except Exception as e:
+        print(f"ORB10 scan failed for {symbol}: {e}", flush=True)
+
+
+def send_orb10_summary(hits, now_ist):
+    """ONE Telegram message with every new 15-min opening-range break (10-min candle close beyond the range AND on the right side of VWAP)."""
+    import html as _html
+    from telegram_notifier import _sector_label
+    if not hits:
+        return
+    out = [f"\U0001F680 <b>ORB 15-MIN BREAK (10-min candle)</b>  {now_ist.strftime('%H:%M')}",
+           "<i>09:15-09:30 range todar + VWAP er sothik side</i>"]
+    for direction, icon, word in (("BULLISH", "\U0001F7E2", "above 15m high"), ("BEARISH", "\U0001F534", "below 15m low")):
+        grp = sorted((h for h in hits if h["direction"] == direction), key=lambda h: -abs(h.get("pct") or 0))
+        if not grp:
+            continue
+        out.append(f"\n{icon} <b>{direction}</b> ({len(grp)})")
+        for h in grp:
+            lvl = h["range_high"] if direction == "BULLISH" else h["range_low"]
+            sec = _sector_label(h["symbol"]) or "Other"
+            mv = f" ({h['pct']:+.2f}%)" if h.get("pct") is not None else ""
+            out.append(f"{icon} <b>{_html.escape(h['symbol'])}</b> ({_html.escape(sec)}) [{'F&O' if h.get('is_fno') else 'Cash'}] "
+                       f"<a href=\"{h.get('chart_link', '')}\">Chart</a>\n"
+                       f"    {h['close']:g}{mv} \u00b7 {word} {lvl:g} \u00b7 VWAP {h['vwap']:.2f} \u2705 \u00b7 candle {str(h['candle_time'])[11:16]}")
+    text = "\n".join(out)
+    for i in range(0, len(text), 3900):
+        try:
+            requests.post(f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage",
+                          data={"chat_id": config.TELEGRAM_CHAT_ID, "text": text[i:i + 3900], "parse_mode": "HTML",
+                                "disable_web_page_preview": True}, timeout=20)
+        except Exception as e:
+            print(f"ORB10 summary send failed: {e}", flush=True)
+
+
 # ---------- Bollinger Band close + RSI 70/30 + Supertrend alert (ADDED 2026-11-21) ----------
 def _supertrend(df, period=10, mult=3.0):
     """Standard Supertrend (Wilder ATR). Returns (line, direction) as lists; direction 1 = uptrend (line below
@@ -5855,6 +5990,10 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                         "day_pct": ((close - float(_c)) / float(_c) * 100.0) if _c else None, "rsi": rsi, "is_fno": is_fno, "kind": kind_tag,
                         "bb_up": float(r["bb_up"]), "bb_lo": float(r["bb_lo"]),
                         "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": five_min}
+                base["vwap"] = _vwap_at(df15, r["timestamp"])
+                if not is_index and not is_comm:
+                    base["orb"] = _orb_info(df15, r["timestamp"], close)
+                    base["lot"] = _lot_size(symbol)
                 if _qc:
                     base.update(_qc)
                     base["tf"] = f"{_bb_tf_min()}-min"
@@ -6090,8 +6229,23 @@ def send_bb_summary(hits, now_ist, kind):
             if kindtxt in ("F&O", "Cash"):
                 links.append(f"\U0001F4CA <a href=\"https://www.screener.in/company/{urllib.parse.quote(h['symbol'])}/consolidated/\">Screener</a>")
             mv = f" ({h['day_pct']:+.2f}%)" if h.get("day_pct") is not None else ""
-            top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{sec}  " + "  \u00b7  ".join(links)
+            _lot = f" \u00b7 <b>Lot {h['lot']}</b>" if h.get("lot") else ""
+            top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{_lot}{sec}  " + "  \u00b7  ".join(links)
                    + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
+            _ob = h.get("orb")
+            if _ob:   # ORB 15m: the alert candle's close vs the 09:15-09:30 range (information, shown on top)
+                _hi, _lo = _ob["hi"], _ob["lo"]
+                if bull:
+                    top += (f"\n\u2705 \U0001F680 ORB 15m: high {_hi:g} er upore" if h["close"] > _hi
+                            else f"\n\u274C \U0001F680 ORB 15m: high {_hi:g} er {'bhetore' if h['close'] >= _lo else 'niche'} (range {_lo:g}\u2013{_hi:g})")
+                else:
+                    top += (f"\n\u2705 \U0001F680 ORB 15m: low {_lo:g} er niche" if h["close"] < _lo
+                            else f"\n\u274C \U0001F680 ORB 15m: low {_lo:g} er {'bhetore' if h['close'] <= _hi else 'upore'} (range {_lo:g}\u2013{_hi:g})")
+            _vw = h.get("vwap")
+            if _vw:   # does the alert candle sit on the right side of VWAP (support for bullish, resistance for bearish)?
+                _vok = (h["close"] > _vw) if bull else (h["close"] < _vw)
+                top += (f"\n{mk(_vok)} VWAP {_vw:.2f} " + (("support korche" if bull else "resistance korche") if _vok else ("support nei" if bull else "resistance nei"))
+                        + f" (close {'upore' if h['close'] > _vw else 'niche'})")
             body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', f'{_bb_tf_min()}-min')} candle)  |  {kindtxt}"]
             _ru = h.get("rule") or {}
             _wm = float(_ru.get("wick_max", 20))
@@ -6124,15 +6278,17 @@ def send_bb_summary(hits, now_ist, kind):
                                                                       (f"Monthly RSI {_dm['monthly']:.1f}" if _dm.get("monthly") is not None else "")) if x) + " (info)")
             if h.get("month_pct") is not None:
                 body.append(f"\U0001F4C5 1 mash: {h['month_pct']:+.1f}% ({h.get('month_days')} din)")
+            _opt = ""
             if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
-                ao = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False)
-                if ao:
-                    body.append(ao)
+                _opt = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False) or ""
             if kindtxt in ("F&O", "Cash") and getattr(config, "BB_MSG_EVENTS", True):
                 ev = get_corp_event_text(h["symbol"], now_ist.date())
                 if ev:
                     body.append(ev)
-            items.append(f"{top}\n<blockquote expandable>" + "\n".join(body) + "</blockquote>")
+            _it = f"{top}\n<blockquote expandable>" + "\n".join(body) + "</blockquote>"
+            if _opt:   # option chain in its OWN tap
+                _it += "\n\U0001F3AF <b>Option chain</b> (tap)\n<blockquote expandable>" + _opt + "</blockquote>"
+            items.append(_it)
         except Exception as e:
             print(f"BB message build failed for {h.get('symbol')}: {e}", flush=True)
     groups, cur, size = [], [], 0

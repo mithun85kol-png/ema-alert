@@ -1467,3 +1467,8 @@ BB_5MIN_PARALLEL = False
 # bb_live = one long-running job that scans a few seconds after every candle close (see main._run_bb_live)
 BB_LIVE_DELAY_SEC = 6       # seconds after the candle close before the pass starts
 BB_LIVE_LAG_RETRIES = 4     # re-ask Upstox (3 s apart) when the last 1-min bar is not published yet
+
+# 2026-11-29: ORB 15-min alert on the 10-min BB pass: range = 09:15-09:30 high/low, a 10-min candle (from the 2nd, 09:25-09:35) must
+# CLOSE beyond it AND on the right side of the session VWAP. Stocks only (the 90 chosen), once per stock per day per direction.
+ORB10_ENABLED = False   # 2026-11-29: NO separate ORB alert - ORB 15m is only an info line inside the BB alert
+ORB10_MIN_WINDOW_BARS = 13   # of the 15 one-minute bars of 09:15-09:30
