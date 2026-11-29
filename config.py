@@ -1472,3 +1472,8 @@ BB_LIVE_LAG_RETRIES = 4     # re-ask Upstox (3 s apart) when the last 1-min bar 
 # CLOSE beyond it AND on the right side of the session VWAP. Stocks only (the 90 chosen), once per stock per day per direction.
 ORB10_ENABLED = False   # 2026-11-29: NO separate ORB alert - ORB 15m is only an info line inside the BB alert
 ORB10_MIN_WINDOW_BARS = 13   # of the 15 one-minute bars of 09:15-09:30
+
+# 2026-11-29: the F&O "Opening 15-min Bias" list (Open = Low / Open = High, sector wise) comes back: once a day at ~09:31 from the live job.
+# Only that list (no sector gainers/losers message).
+OPENING_BIAS_LIVE = True
+OPENING_BIAS_ONLY_CHOSEN = True   # the 09:31 Opening-15-min list covers only the 80 chosen stocks + the 10 RSI-summary stocks (90)

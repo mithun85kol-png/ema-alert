@@ -369,8 +369,13 @@ def resample_15min(df):
     return out
 
 
+_TF_FORCE15 = [False]    # True only while the 09:31 Opening-15-min report runs (it needs real 15-min candles)
+
+
 def _bb_tf_min():
     """Candle size (minutes) of the Bollinger alert. BB_TF_MINUTES (10) in BB-only mode, else the old 15."""
+    if _TF_FORCE15[0]:
+        return 15
     if getattr(config, "BB_ONLY_MODE", False):
         try:
             return max(1, int(getattr(config, "BB_TF_MINUTES", 15)))
@@ -1642,6 +1647,9 @@ def build_todays_opening_bias_list(now_ist, n_candles=1):
     """
     fo_watch = None if config.USE_FULL_FO_LIST else config.FO_STOCK_WATCHLIST
     watchlist = instruments.resolve_fo_stock_list(fo_watch)
+    if getattr(config, "OPENING_BIAS_ONLY_CHOSEN", True) and getattr(config, "BB_STOCK_WHITELIST", None):
+        # only the user's chosen stocks: the 80 in config.BB_STOCK_WHITELIST + yesterday's RSI-summary top 10
+        watchlist = {s: k for s, k in watchlist.items() if not _lot_too_big(s)}
     pivots = build_pivot_levels(watchlist)
 
     dfs, failed_symbols = fetch_all(watchlist, now_ist, config.FETCH_WORKERS)
@@ -1690,7 +1698,7 @@ def build_todays_opening_bias_list(now_ist, n_candles=1):
 _LAST_ALL_PCT = {}
 
 
-def run_opening_bias_report(now_ist, hour=False, sleep_first=True, window_min=None):
+def run_opening_bias_report(now_ist, hour=False, sleep_first=True, window_min=None, sector_report=True):
     """
     NEW (per request) — SCAN_MODE=opening_bias_report entry point.
     Meant to run shortly after 09:30 IST (once today's first 15-min
@@ -1743,6 +1751,8 @@ def run_opening_bias_report(now_ist, hour=False, sleep_first=True, window_min=No
     bearish_links = {sym: build_chart_link(sym) for sym in bearish}
 
     send_opening_bias_report(bullish, bearish, no_data, now_ist, bullish_links, bearish_links, pct_changes, label=label)
+    if not sector_report:
+        return
     try:
         try:
             _wl = instruments.resolve_fo_stock_list(None if config.USE_FULL_FO_LIST else config.FO_STOCK_WATCHLIST)
@@ -7019,12 +7029,15 @@ def _run_bb_live():
         print(f"bb_live warm-up failed (passes will prepare themselves): {e}", flush=True)
     groups = (("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40)),
               ("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40)))
-    done, rsi_try, rsi_thr = set(), None, None
+    done, rsi_try, rsi_thr, open_done = set(), None, None, False
     while True:
         now = _now_ist()
         if now >= end_dt:
             break
         nxt = [end_dt]
+        _o_at = now.replace(hour=9, minute=31, second=0, microsecond=0)
+        if getattr(config, "OPENING_BIAS_LIVE", True) and not open_done and now < _o_at:
+            nxt.append(_o_at)
         for g, org, insess in groups:
             cs0 = _bb_latest_closed_start(now, tfm, org)
             if cs0 is None:
@@ -7050,6 +7063,21 @@ def _run_bb_live():
             except Exception as e:
                 import traceback
                 print(f"bb_live pass {key} failed: {e}\n{traceback.format_exc()}", flush=True)
+        if (getattr(config, "OPENING_BIAS_LIVE", True) and not open_done and _o_at <= now <= now.replace(hour=12, minute=0, second=0, microsecond=0)):
+            open_done = True
+            try:   # F&O Opening 15-min Bias list (Open = Low / Open = High, sector wise), once a day, runs between two candle passes
+                _so = state.load_state()
+                _td = now.date().isoformat()
+                if not state.already_alerted(_so, "OPEN15M_REPORT", "DONE", _td):
+                    state.mark_alerted(_so, "OPEN15M_REPORT", "DONE", _td)
+                    _save_state_merged(_so)
+                    _TF_FORCE15[0] = True
+                    try:
+                        run_opening_bias_report(now, window_min=15, sleep_first=False, sector_report=False)
+                    finally:
+                        _TF_FORCE15[0] = False
+            except Exception as e:
+                print(f"Opening 15-min bias report failed: {e}", flush=True)
         try:   # end-of-day RSI summary in a background thread (never delays a candle pass)
             if (getattr(config, "RSI_SUMMARY_ENABLED", False) and (rsi_thr is None or not rsi_thr.is_alive())
                     and (rsi_try is None or (now - rsi_try).total_seconds() > 600)):
