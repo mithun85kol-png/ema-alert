@@ -6004,6 +6004,15 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                 if not is_index and not is_comm:
                     base["orb"] = _orb_info(df15, r["timestamp"], close)
                     base["lot"] = _lot_size(symbol)
+                    if qualifies and outside and not active and getattr(config, "ORB10_MUST", False):
+                        # MUST (2026-11-30): a stock alerts only when the candle also closes beyond the 09:15-09:30 range
+                        # (above its high = bullish, below its low = bearish). Before 09:35 / without that data: no alert.
+                        _ob0 = base["orb"]
+                        _ok0 = bool(_ob0) and ((close > _ob0["hi"]) if bull else (close < _ob0["lo"]))
+                        if not _ok0:
+                            qualifies = False
+                            print(f"BBSKIP {symbol} {ct[11:16]} {direction}: opening 15-min range break nei"
+                                  + (f" (range {_ob0['lo']:g}-{_ob0['hi']:g}, close {close:g})" if _ob0 else " (09:15-09:30 data nei / range bakki)"), flush=True)
                 if _qc:
                     base.update(_qc)
                     base["tf"] = f"{_bb_tf_min()}-min"
@@ -6246,10 +6255,10 @@ def send_bb_summary(hits, now_ist, kind):
             if _ob:   # ORB 15m: the alert candle's close vs the 09:15-09:30 range (information, shown on top)
                 _hi, _lo = _ob["hi"], _ob["lo"]
                 if bull:
-                    top += (f"\n\u2705 \U0001F680 ORB 15m: high {_hi:g} er upore" if h["close"] > _hi
+                    top += (f"\n\u2705 \U0001F680 ORB 15m (must): high {_hi:g} er upore" if h["close"] > _hi
                             else f"\n\u274C \U0001F680 ORB 15m: high {_hi:g} er {'bhetore' if h['close'] >= _lo else 'niche'} (range {_lo:g}\u2013{_hi:g})")
                 else:
-                    top += (f"\n\u2705 \U0001F680 ORB 15m: low {_lo:g} er niche" if h["close"] < _lo
+                    top += (f"\n\u2705 \U0001F680 ORB 15m (must): low {_lo:g} er niche" if h["close"] < _lo
                             else f"\n\u274C \U0001F680 ORB 15m: low {_lo:g} er {'bhetore' if h['close'] <= _hi else 'upore'} (range {_lo:g}\u2013{_hi:g})")
             _vw = h.get("vwap")
             if _vw:   # does the alert candle sit on the right side of VWAP (support for bullish, resistance for bearish)?

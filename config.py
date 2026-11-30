@@ -1459,7 +1459,7 @@ RSI_SUMMARY_TOP_N = 10
 
 # 2026-11-28: ONE timeframe for every Bollinger alert (stocks, indices, commodities): 10-minute candles.
 # Candles are counted from the session start (stocks/index 09:15, MCX 09:00). 5-min passes are OFF.
-BB_TF_MINUTES = 10
+BB_TF_MINUTES = 15   # 2026-11-30: back to 15-min candles (was 10)
 BB_5MIN_COMMODITIES = False
 BB_5MIN_INDICES = False
 BB_5MIN_PARALLEL = False
@@ -1477,3 +1477,5 @@ ORB10_MIN_WINDOW_BARS = 13   # of the 15 one-minute bars of 09:15-09:30
 # Only that list (no sector gainers/losers message).
 OPENING_BIAS_LIVE = True
 OPENING_BIAS_ONLY_CHOSEN = True   # the 09:31 Opening-15-min list covers only the 80 chosen stocks + the 10 RSI-summary stocks (90)
+# 2026-11-30: MUST - a stock BB alert needs the candle close beyond the 09:15-09:30 range (bullish above its high, bearish below its low)
+ORB10_MUST = True
