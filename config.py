@@ -237,7 +237,6 @@ COMMODITIES = {
     "GOLD": "GOLD",
     "SILVER": "SILVER",
     "CRUDEOIL": "CRUDEOIL",
-    "NATURALGAS": "NATURALGAS",   # 2026-12-01: added (Upstox MCX name NATURALGAS; the mini contract is NATGASMINI, so no mix-up)
 }
 
 # ---------- TradingView chart-link symbol overrides ----------
@@ -254,7 +253,6 @@ TRADINGVIEW_SYMBOL_OVERRIDES = {
     "GOLD": "MCX:GOLD1!",
     "SILVER": "MCX:SILVER1!",
     "CRUDEOIL": "MCX:CRUDEOIL1!",
-    "NATURALGAS": "MCX:NATURALGAS1!",
 }
 
 # ---------- Groww chart links (REWRITTEN 2026-10-19 — "sob chart groww te
@@ -279,7 +277,6 @@ GROWW_FIXED_URLS = {
     "GOLD": "https://groww.in/commodities/futures/mcx_gold",
     "SILVER": "https://groww.in/commodities/futures/mcx_silver",
     "CRUDEOIL": "https://groww.in/commodities/futures/mcx_crudeoil",
-    "NATURALGAS": "https://groww.in/commodities/futures/mcx_naturalgas",
 }
 
 # Hand-fixed stock slugs, checked before anything else. Add a symbol here
@@ -1400,8 +1397,8 @@ BB_RULES = {
     "comm_idx_15": {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
     "comm_idx_5":  {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 60
-BB_RSI_LOWER = 40
+BB_RSI_UPPER = 69
+BB_RSI_LOWER = 31
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1485,6 +1482,3 @@ ORB10_MUST = True
 
 # 2026-12-01: tighter BB alert. RSI 69/31 (must), signal-side wick <= 10% of the candle (must, see BB_RULES wick_max), ORB 15 (ORB10_MUST) and VWAP (below) are MUST.
 VWAP_MUST = True
-
-# 2026-12-01: no alert when the alert candle itself already moved this much (open -> close, %): the move is over, entry would be late. 0 = off
-BB_MAX_CANDLE_MOVE_PCT = 2.0
