@@ -1393,12 +1393,12 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 65
-BB_RSI_LOWER = 35
+BB_RSI_UPPER = 69
+BB_RSI_LOWER = 31
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1479,3 +1479,6 @@ OPENING_BIAS_LIVE = True
 OPENING_BIAS_ONLY_CHOSEN = True   # the 09:31 Opening-15-min list covers only the 80 chosen stocks + the 10 RSI-summary stocks (90)
 # 2026-11-30: MUST - a stock BB alert needs the candle close beyond the 09:15-09:30 range (bullish above its high, bearish below its low)
 ORB10_MUST = True
+
+# 2026-12-01: tighter BB alert. RSI 69/31 (must), signal-side wick <= 10% of the candle (must, see BB_RULES wick_max), ORB 15 (ORB10_MUST) and VWAP (below) are MUST.
+VWAP_MUST = True

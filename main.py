@@ -5706,7 +5706,7 @@ def _bb_rule_eval(d, i, bull, rule):
         rng = h - l
         if rng <= 0:
             return None
-        wick = (1.0 - abs(c - o) / rng) * 100.0
+        wick = (((h - c) if bull else (c - l)) / rng) * 100.0   # wick on the signal side (bullish: upper, bearish: lower) as % of the candle range
         out_pct = ((h - max(l, band)) / rng if bull else (min(h, band) - l) / rng) * 100.0
         rsi = float(r["rsi"])
         rsi_ok = rsi >= float(getattr(config, "BB_RSI_UPPER", 69)) if bull else rsi <= float(getattr(config, "BB_RSI_LOWER", 31))
@@ -6013,6 +6013,17 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                             qualifies = False
                             print(f"BBSKIP {symbol} {ct[11:16]} {direction}: opening 15-min range break nei"
                                   + (f" (range {_ob0['lo']:g}-{_ob0['hi']:g}, close {close:g})" if _ob0 else " (09:15-09:30 data nei / range bakki)"), flush=True)
+                if qualifies and outside and not active and getattr(config, "VWAP_MUST", False):
+                    # MUST (2026-12-01): the alert candle's close must be on the right side of the session VWAP (bullish above = support,
+                    # bearish below = resistance). Stocks need the VWAP; index / commodity without volume (no VWAP) are not blocked.
+                    _vw0 = base.get("vwap")
+                    if _vw0 is None:
+                        if not is_index and not is_comm:
+                            qualifies = False
+                            print(f"BBSKIP {symbol} {ct[11:16]} {direction}: VWAP data nei", flush=True)
+                    elif not ((close > _vw0) if bull else (close < _vw0)):
+                        qualifies = False
+                        print(f"BBSKIP {symbol} {ct[11:16]} {direction}: VWAP support nei (VWAP {_vw0:.2f}, close {close:g})", flush=True)
                 if _qc:
                     base.update(_qc)
                     base["tf"] = f"{_bb_tf_min()}-min"
@@ -6263,7 +6274,7 @@ def send_bb_summary(hits, now_ist, kind):
             _vw = h.get("vwap")
             if _vw:   # does the alert candle sit on the right side of VWAP (support for bullish, resistance for bearish)?
                 _vok = (h["close"] > _vw) if bull else (h["close"] < _vw)
-                top += (f"\n{mk(_vok)} VWAP {_vw:.2f} " + (("support korche" if bull else "resistance korche") if _vok else ("support nei" if bull else "resistance nei"))
+                top += (f"\n{mk(_vok)} VWAP{' (must)' if getattr(config, 'VWAP_MUST', False) else ''} {_vw:.2f} " + (("support korche" if bull else "resistance korche") if _vok else ("support nei" if bull else "resistance nei"))
                         + f" (close {'upore' if h['close'] > _vw else 'niche'})")
             body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', f'{_bb_tf_min()}-min')} candle)  |  {kindtxt}"]
             _ru = h.get("rule") or {}
@@ -6271,7 +6282,7 @@ def send_bb_summary(hits, now_ist, kind):
             _after = "  (wick wala candle ignore, ei next solid candle e alert)" if h.get("after_wick") else ""
             body.append(f"\u2705 BB({getattr(config, 'BB_STD', 1.2):g}): {'upper' if bull else 'lower'} band {band:.2f} er bahire CLOSE" + (f" \u00b7 candle {h['outside_pct']:.0f}% bahire" + (f" (min {float((h.get('rule') or {}).get('outside_min', 0)):g}%)" if float((h.get('rule') or {}).get('outside_min', 0)) > 0 else "") if h.get("outside_pct") is not None else "") + _after)
             if h.get("wick_pct") is not None:
-                body.append(f"{mk(h['wick_ok'])} Wick {h['wick_pct']:.0f}% (body {100 - h['wick_pct']:.0f}%)" + (f" \u00b7 max {_wm:g}%" if _wm < 100 else " (info)"))
+                body.append(f"{mk(h['wick_ok'])} {'Upper' if bull else 'Lower'} wick {h['wick_pct']:.0f}%" + (f" \u00b7 max {_wm:g}% (must)" if _wm < 100 else " (info)"))
             if _ru.get("same_color"):
                 body.append(f"{mk(h.get('same_ok'))} ager candle {'green' if bull else 'red'} (same colour)")
             def _tag(must):
