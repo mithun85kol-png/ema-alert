@@ -174,31 +174,25 @@ def resolve_mcx_nearest_futures(commodity_names):
 
     for display, search in commodity_names.items():
         search_norm = _normalize(search)
-        exact, loose = [], []
+        candidates = []
         for row in master:
             if row.get("segment") != "MCX_FO":
                 continue
             if row.get("instrument_type") != "FUT":
                 continue
+            name_norm = _normalize(row.get("name", ""))
+            if search_norm not in name_norm:
+                continue
             expiry_ms = row.get("expiry")
             if not expiry_ms:
                 continue
             expiry_date = dt.datetime.utcfromtimestamp(expiry_ms / 1000).date()
-            if expiry_date < today:
-                continue
-            name_norm = _normalize(row.get("name", ""))
-            ts_first = _normalize((row.get("trading_symbol", "") or "").split(" ")[0])
-            if name_norm == search_norm or ts_first == search_norm:
-                exact.append((expiry_date, row["instrument_key"], row.get("trading_symbol", "")))
-            elif search_norm in name_norm:
-                loose.append((expiry_date, row["instrument_key"], row.get("trading_symbol", "")))
+            if expiry_date >= today:
+                candidates.append((expiry_date, row["instrument_key"]))
 
-        # exact name (e.g. GOLDM) always wins; the loose substring match is only a fallback
-        candidates = exact or loose
         if candidates:
             candidates.sort(key=lambda x: x[0])
             out[display] = candidates[0][1]
-            print(f"  {display} -> {candidates[0][2]} ({'exact' if exact else 'loose'})", flush=True)
         else:
             print(f"  NOT RESOLVED (commodity): display='{display}' searched_name='{search}'", flush=True)
 

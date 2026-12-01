@@ -234,12 +234,9 @@ INDICES = {
 
 # ---------- MCX Commodities (nearest-expiry futures) ----------
 COMMODITIES = {
-    # 2026-12-01 (v131): MINI contracts only (small lot, so options/futures trades stay affordable).
-    # Resolved by EXACT Upstox name first; display name = mini contract name.
-    "GOLDM": "GOLDM",
-    "SILVERM": "SILVERM",
-    "CRUDEOILM": "CRUDEOILM",
-    "NATGASMINI": "NATGASMINI",
+    "GOLD": "GOLD",
+    "SILVER": "SILVER",
+    "CRUDEOIL": "CRUDEOIL",
 }
 
 # ---------- TradingView chart-link symbol overrides ----------
@@ -253,10 +250,9 @@ TRADINGVIEW_SYMBOL_OVERRIDES = {
     "NIFTY 50": "NSE:NIFTY",
     "NIFTY BANK": "NSE:BANKNIFTY",
     "SENSEX": "BSE:SENSEX",
-    "GOLDM": "MCX:GOLDM1!",
-    "SILVERM": "MCX:SILVERM1!",
-    "CRUDEOILM": "MCX:CRUDEOILM1!",
-    "NATGASMINI": "MCX:NATGASMINI1!",
+    "GOLD": "MCX:GOLD1!",
+    "SILVER": "MCX:SILVER1!",
+    "CRUDEOIL": "MCX:CRUDEOIL1!",
 }
 
 # ---------- Groww chart links (REWRITTEN 2026-10-19 — "sob chart groww te
@@ -278,10 +274,9 @@ GROWW_FIXED_URLS = {
     "NIFTY 50": "https://groww.in/indices/nifty",
     "NIFTY BANK": "https://groww.in/indices/nifty-bank",
     "SENSEX": "https://groww.in/indices/sp-bse-sensex",
-    "GOLDM": "https://groww.in/commodities/futures/mcx_goldm",
-    "SILVERM": "https://groww.in/commodities/futures/mcx_silverm",
-    "CRUDEOILM": "https://groww.in/commodities/futures/mcx_crudeoilm",
-    "NATGASMINI": "https://groww.in/commodities/futures/mcx_natgasmini",
+    "GOLD": "https://groww.in/commodities/futures/mcx_gold",
+    "SILVER": "https://groww.in/commodities/futures/mcx_silver",
+    "CRUDEOIL": "https://groww.in/commodities/futures/mcx_crudeoil",
 }
 
 # Hand-fixed stock slugs, checked before anything else. Add a symbol here
@@ -1402,8 +1397,8 @@ BB_RULES = {
     "comm_idx_15": {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
     "comm_idx_5":  {"wick_max": 10, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 60
-BB_RSI_LOWER = 40
+BB_RSI_UPPER = 69
+BB_RSI_LOWER = 31
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1487,6 +1482,3 @@ ORB10_MUST = True
 
 # 2026-12-01: tighter BB alert. RSI 69/31 (must), signal-side wick <= 10% of the candle (must, see BB_RULES wick_max), ORB 15 (ORB10_MUST) and VWAP (below) are MUST.
 VWAP_MUST = True
-
-# 2026-12-01: no alert when the alert candle itself already moved this much (open -> close, %): the move is over, entry would be late. 0 = off
-BB_MAX_CANDLE_MOVE_PCT = 2.0
