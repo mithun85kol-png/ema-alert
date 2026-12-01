@@ -237,6 +237,7 @@ COMMODITIES = {
     "GOLD": "GOLD",
     "SILVER": "SILVER",
     "CRUDEOIL": "CRUDEOIL",
+    "NATURALGAS": "NATURALGAS",   # 2026-12-01: added (Upstox MCX name NATURALGAS; the mini contract is NATGASMINI, so no mix-up)
 }
 
 # ---------- TradingView chart-link symbol overrides ----------
@@ -253,6 +254,7 @@ TRADINGVIEW_SYMBOL_OVERRIDES = {
     "GOLD": "MCX:GOLD1!",
     "SILVER": "MCX:SILVER1!",
     "CRUDEOIL": "MCX:CRUDEOIL1!",
+    "NATURALGAS": "MCX:NATURALGAS1!",
 }
 
 # ---------- Groww chart links (REWRITTEN 2026-10-19 — "sob chart groww te
@@ -277,6 +279,7 @@ GROWW_FIXED_URLS = {
     "GOLD": "https://groww.in/commodities/futures/mcx_gold",
     "SILVER": "https://groww.in/commodities/futures/mcx_silver",
     "CRUDEOIL": "https://groww.in/commodities/futures/mcx_crudeoil",
+    "NATURALGAS": "https://groww.in/commodities/futures/mcx_naturalgas",
 }
 
 # Hand-fixed stock slugs, checked before anything else. Add a symbol here
