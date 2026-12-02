@@ -1398,7 +1398,7 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
     "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
     "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "vol_must": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
