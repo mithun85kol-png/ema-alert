@@ -5747,7 +5747,7 @@ def _bb_rule_eval(d, i, bull, rule):
                 "rsi": rsi, "rsi_ok": rsi_ok, "macd_ok": macd_ok, "macd_side_ok": side_ok, "macd_cross_ago": cross_ago, "macd_cross_time": cross_time,
                 "macd_gap": gap, "macd_gap_pct": (abs(gap) / abs(c) * 100.0) if c else None,
                 "vol_ratio": vol_ratio, "vol_ok": vol_ok, "same_ok": same_ok, "close": c, "move_pct": mv_pct, "move_ok": move_ok,
-                "candle_time": str(r["timestamp"]), "rule": dict(rule)}
+                "candle_time": str(r["timestamp"]), "rule": dict(rule), "ohlc": (o, h, l, c)}
     except Exception:
         return None
 
@@ -6365,6 +6365,9 @@ def send_bb_summary(hits, now_ist, kind):
             _wm = float(_ru.get("wick_max", 20))
             _after = "  (wick wala candle ignore, ei next solid candle e alert)" if h.get("after_wick") else ""
             body.append(f"\u2705 BB({getattr(config, 'BB_STD', 1.2):g}): {'upper' if bull else 'lower'} band {band:.2f} er bahire CLOSE" + (f" \u00b7 candle {h['outside_pct']:.0f}% bahire" + (f" (min {float((h.get('rule') or {}).get('outside_min', 0)):g}%)" if float((h.get('rule') or {}).get('outside_min', 0)) > 0 else "") if h.get("outside_pct") is not None else "") + _after)
+            if h.get("ohlc"):
+                _o, _h, _l, _c = h["ohlc"]
+                body.append(f"\U0001F56F O {_o:g} \u00b7 H {_h:g} \u00b7 L {_l:g} \u00b7 C {_c:g}")
             if h.get("move_pct") is not None and float(getattr(config, "BB_MAX_CANDLE_MOVE_PCT", 0) or 0) > 0:
                 body.append(f"{mk(h.get('move_ok', True))} Candle move {h['move_pct']:.2f}% \u00b7 max {float(getattr(config, 'BB_MAX_CANDLE_MOVE_PCT', 0)):g}% (must)")
             if h.get("wick_pct") is not None:
