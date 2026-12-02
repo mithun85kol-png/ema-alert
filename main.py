@@ -6066,7 +6066,6 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
 
 
 _ATM_OPT_CACHE = {}
-_ATM_OPT_SCORE = {}   # (symbol, bull) -> (score, pcr, wall, room%) for the top-of-message tick
 _ATM_OPT_DATA = {}   # symbol -> raw chain facts (spot, call/put wall, PCR, CE/PE price) for the direction verdict
 
 
@@ -6209,26 +6208,12 @@ def option_verdict(symbol, bull):
                 lines.append(icon + " " + nm + " " + format(wall, "g") + " \u00b7 spot theke " + format(room, ".1f") + "% " + ("upore" if bull else "niche") + " (" + note + ")")
         if not lines:
             return ""
-        _ATM_OPT_SCORE[(symbol, bool(bull))] = (score, pcr, (wall if wall else None), (room if wall else None))
         verdict = (OK + " Chain alert er shathe milche") if score >= 1 else (("\u26A0\uFE0F Chain alert er biruddhe") if score <= -1 else (MID + " Chain neutral"))
         opt, px = ("CE", d.get("ce")) if bull else ("PE", d.get("pe"))
         if px and d.get("lot"):
             cost = format(float(px) * int(d["lot"]), ",.0f")
             lines.append("\U0001F4B0 ATM " + format(float(d.get("strike") or 0), "g") + " " + opt + " " + format(float(px), "g") + " \u00b7 1 lot \u2248 \u20b9" + cost)
         return "\n\U0001F9ED <b>" + verdict + "</b> (info)\n    " + "\n    ".join(lines)
-    except Exception:
-        return ""
-
-
-def option_chain_top_line(symbol, bull):
-    """One line for the TOP of the alert: tick when the option chain supports the alert direction, cross when it is
-    against, dash when neutral. "" when there is no chain data. Information only."""
-    try:
-        option_verdict(symbol, bull)
-        sc = _ATM_OPT_SCORE.get((symbol, bool(bull)))
-        if not sc:
-            return ""
-        return ("\n\u2705 \U0001F3AF Option chain" if sc[0] >= 1 else "\n\u274C \U0001F3AF Option chain")
     except Exception:
         return ""
 
@@ -6354,12 +6339,6 @@ def send_bb_summary(hits, now_ist, kind):
                 _vok = (h["close"] > _vw) if bull else (h["close"] < _vw)
                 top += (f"\n{mk(_vok)} VWAP{' (must)' if getattr(config, 'VWAP_MUST', False) else ''} {_vw:.2f} " + (("support korche" if bull else "resistance korche") if _vok else ("support nei" if bull else "resistance nei"))
                         + f" (close {'upore' if h['close'] > _vw else 'niche'})")
-            if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
-                try:   # option chain support tick on TOP (chain data is cached, so the tap block below reuses it)
-                    get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False)
-                    top += option_chain_top_line(h["symbol"], bull)
-                except Exception:
-                    pass
             body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', f'{_bb_tf_min()}-min')} candle)  |  {kindtxt}"]
             _ru = h.get("rule") or {}
             _wm = float(_ru.get("wick_max", 20))
