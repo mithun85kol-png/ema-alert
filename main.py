@@ -5683,6 +5683,13 @@ def _bb_closed_outside(d, j, bull):
         return False
 
 
+def _rsi_th(rule):
+    """RSI thresholds (upper, lower): per-rule rsi_hi/rsi_lo override, else global BB_RSI_UPPER/LOWER."""
+    rule = rule or {}
+    return (float(rule.get("rsi_hi", getattr(config, "BB_RSI_UPPER", 69))),
+            float(rule.get("rsi_lo", getattr(config, "BB_RSI_LOWER", 31))))
+
+
 def _bb_rule_eval(d, i, bull, rule):
     """Evaluate the Bollinger alert on candle i with a RULE (config.BB_RULES entry) (2026-11-26).
     The candle must CLOSE outside the band (green for bullish, red for bearish). RSI (>= BB_RSI_UPPER / <= BB_RSI_LOWER),
@@ -5709,7 +5716,7 @@ def _bb_rule_eval(d, i, bull, rule):
         wick = (((h - c) if bull else (c - l)) / rng) * 100.0   # wick on the signal side (bullish: upper, bearish: lower) as % of the candle range
         out_pct = ((h - max(l, band)) / rng if bull else (min(h, band) - l) / rng) * 100.0
         rsi = float(r["rsi"])
-        rsi_ok = rsi >= float(getattr(config, "BB_RSI_UPPER", 69)) if bull else rsi <= float(getattr(config, "BB_RSI_LOWER", 31))
+        rsi_ok = rsi >= _rsi_th(rule)[0] if bull else rsi <= _rsi_th(rule)[1]
         gap = float(r["macd"]) - float(r["macd_sig"])
         side_ok = gap > 0 if bull else gap < 0
         # MACD (FINAL 2026-11-28): only the SIDE is a must (bullish: MACD above signal, bearish: below). The LAST cross in the
@@ -5758,7 +5765,7 @@ def _bb_signal(d, i, bull, rule, name=""):
             if not cur.get("outside_ok", True):
                 why.append(f"only {cur['outside_pct']:.0f}% outside")
             if rule.get("rsi_must") and not cur["rsi_ok"]:
-                why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {getattr(config, 'BB_RSI_UPPER', 69) if bull else getattr(config, 'BB_RSI_LOWER', 31):g})")
+                why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {_rsi_th(rule)[0] if bull else _rsi_th(rule)[1]:g})")
             if rule.get("macd_must") and not cur["macd_ok"]:
                 why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'})")
             if not cur.get("move_ok", True):
@@ -6059,6 +6066,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
 
 
 _ATM_OPT_CACHE = {}
+_ATM_OPT_DATA = {}   # symbol -> raw chain facts (spot, call/put wall, PCR, CE/PE price) for the direction verdict
 
 
 def get_atm_option_text(symbol, instrument_key, today=None, short=False):
@@ -6139,6 +6147,9 @@ def get_atm_option_text(symbol, instrument_key, today=None, short=False):
                             tc = sum(float((rw.get("call_options") or {}).get("market_data", {}).get("oi") or 0) for rw in chain)
                             tp = sum(float((rw.get("put_options") or {}).get("market_data", {}).get("oi") or 0) for rw in chain)
                             _bc, _bp = _best("call_options"), _best("put_options")
+                            _ATM_OPT_DATA[symbol] = {"spot": spot, "pcr": (tp / tc) if tc > 0 else None,
+                                                     "call_wall": _bc[0] if _bc else None, "put_wall": _bp[0] if _bp else None,
+                                                     "ce": cl, "pe": pl, "lot": lot, "strike": strike}
                             short_txt = (f"Lot {int(lot)} \u00b7 " if lot else "") + f"ATM {strike:g} CE {float(cl or 0):g} PE {float(pl or 0):g}"
                             if civ or piv:
                                 short_txt += f" (IV {float(civ or piv):.0f}%)"
@@ -6156,6 +6167,53 @@ def get_atm_option_text(symbol, instrument_key, today=None, short=False):
             text = ""
         _ATM_OPT_CACHE[symbol] = (text, short_txt or text)
         return short_txt or text if short else text
+    except Exception:
+        return ""
+
+
+def option_verdict(symbol, bull):
+    """Direction-aware read of the option chain for the alert (INFORMATION only, never blocks an alert):
+    PCR (bullish: >=1 good, <=0.7 bad; bearish mirrored), room to the opposite wall (bullish: Max Call OI strike above
+    spot = resistance; bearish: Max Put OI strike below spot = support), and which option (ATM CE / PE) to look at.
+    Returns "" when no chain data."""
+    try:
+        d = _ATM_OPT_DATA.get(symbol)
+        if not d or not d.get("spot"):
+            return ""
+        OK, BAD, MID = "\u2705", "\u274C", "\u2796"
+        spot = float(d["spot"])
+        score, lines = 0, []
+        pcr = d.get("pcr")
+        if pcr is not None:
+            good = (pcr >= 1.0) if bull else (pcr <= 0.7)
+            bad = (pcr <= 0.7) if bull else (pcr >= 1.0)
+            score += 1 if good else (-1 if bad else 0)
+            icon = OK if good else (BAD if bad else MID)
+            meaning = "put writer beshi = bullish" if pcr >= 1.0 else ("call writer beshi = bearish" if pcr <= 0.7 else "neutral")
+            lines.append(icon + " PCR " + format(pcr, ".2f") + " (" + meaning + ")")
+        wall = d.get("call_wall") if bull else d.get("put_wall")
+        if wall:
+            wall = float(wall)
+            room = ((wall - spot) / spot * 100) if bull else ((spot - wall) / spot * 100)
+            nm = "Resistance (Max Call OI)" if bull else "Support (Max Put OI)"
+            if room <= 0:
+                score += 1
+                lines.append(OK + " " + nm + " " + format(wall, "g") + " already " + ("cross" if bull else "break") + " (spot " + format(spot, "g") + ")")
+            else:
+                ok = room >= 2.0
+                bad = room < 1.0
+                score += 1 if ok else (-1 if bad else 0)
+                icon = OK if ok else (BAD if bad else MID)
+                note = "jayga ache" if ok else ("khub kache, bhodro" if bad else "moderate")
+                lines.append(icon + " " + nm + " " + format(wall, "g") + " \u00b7 spot theke " + format(room, ".1f") + "% " + ("upore" if bull else "niche") + " (" + note + ")")
+        if not lines:
+            return ""
+        verdict = (OK + " Chain alert er shathe milche") if score >= 1 else (("\u26A0\uFE0F Chain alert er biruddhe") if score <= -1 else (MID + " Chain neutral"))
+        opt, px = ("CE", d.get("ce")) if bull else ("PE", d.get("pe"))
+        if px and d.get("lot"):
+            cost = format(float(px) * int(d["lot"]), ",.0f")
+            lines.append("\U0001F4B0 ATM " + format(float(d.get("strike") or 0), "g") + " " + opt + " " + format(float(px), "g") + " \u00b7 1 lot \u2248 \u20b9" + cost)
+        return "\n\U0001F9ED <b>" + verdict + "</b> (info)\n    " + "\n    ".join(lines)
     except Exception:
         return ""
 
@@ -6295,7 +6353,7 @@ def send_bb_summary(hits, now_ist, kind):
             def _tag(must):
                 return f" (must)" if must else " (info)"
             _ri = mk(h.get("rsi_ok"))
-            body.append(f"{_ri} RSI {h['rsi']:.1f} \u00b7 {getattr(config, 'BB_RSI_UPPER', 69):g}/{getattr(config, 'BB_RSI_LOWER', 31):g}" + _tag(_ru.get("rsi_must")))
+            body.append(f"{_ri} RSI {h['rsi']:.1f} \u00b7 {_rsi_th(_ru)[0]:g}/{_rsi_th(_ru)[1]:g}" + _tag(_ru.get("rsi_must")))
             _ca = h.get("macd_cross_ago")
             _ct = str(h.get("macd_cross_time") or "")
             _cts = (_ct[11:16] if _ct[:10] == str(h["candle_time"])[:10] else _ct[8:10] + "/" + _ct[5:7] + " " + _ct[11:16]) if _ct else ""
@@ -6318,6 +6376,8 @@ def send_bb_summary(hits, now_ist, kind):
             _opt = ""
             if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
                 _opt = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False) or ""
+                if _opt:
+                    _opt += option_verdict(h["symbol"], bull)
             if kindtxt in ("F&O", "Cash") and getattr(config, "BB_MSG_EVENTS", True):
                 ev = get_corp_event_text(h["symbol"], now_ist.date())
                 if ev:
