@@ -944,7 +944,7 @@ POSITION_75MIN_EMA_MIN_BARS = 60
 ENABLED_SCAN_MODES = {
     "full",            # Bollinger + commodity MACD + daily/monthly/EOD/day-movers/opening hooks run from this
     "opening_bias_report", "opening_bias_report_30m", "opening_bias_report_1h",
-    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
+    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
 }
 # Dividend / Bonus / Buyback / Order-win alerts (corporate_actions.py).
 CORPORATE_ACTIONS_ALERT_ENABLED = False

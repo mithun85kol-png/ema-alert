@@ -7109,6 +7109,50 @@ def maybe_run_rsi_summary_once_a_day(now_ist):
     run_rsi_summary_report(now_ist)
 
 
+def _run_groww_links():
+    """SCAN_MODE=groww_links: one-off. Sends the Groww chart link of every chosen stock (BB_STOCK_WHITELIST) + indices +
+    commodities to Telegram, grouped by sector, one clickable name per line. Slugs come from groww_links.get_url (Groww's own
+    search, so renamed companies resolve correctly); a stock Groww does not return is listed without a link."""
+    import groww_links
+    import html as _html
+    syms = sorted({s.upper() for s in getattr(config, "BB_STOCK_WHITELIST", [])})
+    groups = {}
+    missing = []
+    for sym in syms:
+        try:
+            url = groww_links.get_url(sym, _lookup_company_name(sym))
+        except Exception:
+            url = None
+        if not url:
+            missing.append(sym)
+        sec = _sector_label(sym) or "Other"
+        groups.setdefault(sec, []).append((sym, url))
+    blocks = []
+    for sec in sorted(groups):
+        lines = [f"<b>{_html.escape(sec)}</b>"]
+        for sym, url in groups[sec]:
+            lines.append(f"\u2022 <a href=\"{_html.escape(url)}\">{_html.escape(sym)}</a>" if url else f"\u2022 {_html.escape(sym)} (link nei)")
+        blocks.append("\n".join(lines))
+    fixed = getattr(config, "GROWW_FIXED_URLS", {})
+    extra = ["<b>Index / Commodity</b>"] + [f"\u2022 <a href=\"{u}\">{_html.escape(k)}</a>" for k, u in fixed.items()]
+    blocks.append("\n".join(extra))
+    msgs, cur = [], "\U0001F4C8 <b>Groww chart links</b> (" + str(len(syms)) + " stock)\n"
+    for b in blocks:
+        if len(cur) + len(b) + 2 > 3800:
+            msgs.append(cur)
+            cur = ""
+        cur += "\n" + b + "\n"
+    msgs.append(cur)
+    for m in msgs:
+        try:
+            requests.post(f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage",
+                          data={"chat_id": config.TELEGRAM_CHAT_ID, "text": m, "parse_mode": "HTML",
+                                "disable_web_page_preview": "true"}, timeout=20).raise_for_status()
+        except Exception as e:
+            print("groww_links send failed:", e, flush=True)
+    print(f"groww_links: {len(syms)} stocks, {len(missing)} without link: {missing}", flush=True)
+
+
 def _run_bb_live():
     """SCAN_MODE=bb_live (2026-11-28): ONE long-running job instead of a cron run per candle. It prepares everything once
     (instrument list, pivots, history cache), then wakes up BB_LIVE_DELAY_SEC seconds after every closed candle (stocks +
@@ -7308,6 +7352,9 @@ def _run_inner():
     mode = os.environ.get("SCAN_MODE", "full")
     if mode not in getattr(config, "ENABLED_SCAN_MODES", {mode}):
         print(f"SCAN_MODE={mode} is switched off (config.ENABLED_SCAN_MODES) — nothing sent.", flush=True)
+        return
+    if mode == "groww_links":
+        _run_groww_links()
         return
     if mode == "bb_live":
         _run_bb_live()
