@@ -369,11 +369,14 @@ def resample_15min(df):
     return out
 
 
+_TF_OVR = [None]        # set to 5 while the commodity 5-min live pass runs (candle size override for that pass only)
 _TF_FORCE15 = [False]    # True only while the 09:31 Opening-15-min report runs (it needs real 15-min candles)
 
 
 def _bb_tf_min():
     """Candle size (minutes) of the Bollinger alert. BB_TF_MINUTES (10) in BB-only mode, else the old 15."""
+    if _TF_OVR[0]:
+        return int(_TF_OVR[0])
     if _TF_FORCE15[0]:
         return 15
     if getattr(config, "BB_ONLY_MODE", False):
@@ -5919,6 +5922,7 @@ def _bb_pullback_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument
     move (< BB_MAX_CANDLE_MOVE_PCT) per BB_RULES. Last 2 closed candles are checked (catch-up). Never raises."""
     try:
         day = now_ist.date().isoformat()
+        _sfx = "" if _bb_tf_min() == 15 else str(_bb_tf_min())
         today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
         if len(today_idx) < 2:
             return
@@ -5960,7 +5964,7 @@ def _bb_pullback_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument
                 if i not in last2:
                     continue
                 ct = str(r["timestamp"])
-                if state.already_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct):
+                if state.already_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct):
                     continue
                 o, hi_, lo_ = float(r["open"]), float(r["high"]), float(r["low"])
                 rsi = float(r["rsi"])
@@ -6032,7 +6036,7 @@ def _bb_pullback_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument
                        "move_ok": move_ok, "mode": "pullback", "break_same": same_candle, "break_extreme": float(r["high"] if bull else r["low"]), "break_time": str(brow["timestamp"]),
                        "break_close": float(brow["close"]), "break_band": float(brow["bb_up"] if bull else brow["bb_lo"]),
                        "log_type": "BB"}
-                state.mark_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct)
+                state.mark_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct)
                 hit["chart_link"] = build_chart_link(symbol, f"{_bb_tf_min()}-min")
                 bb_hits["break"].append(hit)
                 _log_orb15_for_eod(saved_state, hit, symbol, instrument_key)
@@ -6049,6 +6053,8 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         if not getattr(config, "BB_ALERT_ENABLED", False):
             return
         is_index, is_comm = symbol in index_symbols_orb, symbol in config.COMMODITIES
+        _tfm_now = _bb_tf_min()
+        _sfx = "" if _tfm_now == 15 else str(_tfm_now)      # 5-min commodity pass keeps its own alert state (no clash with 15-min)
         if (is_index and not getattr(config, "BB_INCLUDE_INDICES", True)) or (is_comm and not getattr(config, "BB_INCLUDE_COMMODITIES", True)):
             return
         if not (is_index or (is_comm and getattr(config, "BB_STANDALONE_COMMODITIES", False))
@@ -6111,15 +6117,15 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                                                    and getattr(config, "CASH_STOCKS_BULLISH_ONLY", False))):
                     continue
                 bull = direction == "BULLISH"
-                brk = _bb_times(saved_state, f"{symbol}::BB_BREAK", direction, day)
-                rev = _bb_times(saved_state, f"{symbol}::BB_REENTRY", direction, day)
+                brk = _bb_times(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, day)
+                rev = _bb_times(saved_state, f"{symbol}::BB_REENTRY{_sfx}", direction, day)
                 active = bool(brk) and (not rev or max(brk) > max(rev))
                 if getattr(config, "BB_ONE_PER_DIRECTION", True):
                     # same stock: after an alert, a new one needs a close back INSIDE the band first, or a direction change (bullish <-> bearish), per day
-                    active = active and _bb_last_dir(saved_state, f"{symbol}::BB_BREAK", day) == direction
+                    active = active and _bb_last_dir(saved_state, f"{symbol}::BB_BREAK{_sfx}", day) == direction
                 outside = close > float(r["bb_up"]) if bull else close < float(r["bb_lo"])
                 _rules = getattr(config, "BB_RULES", {})
-                _rule = _rules.get("comm_idx_15" if (is_index or is_comm) else "stock_15", {})
+                _rule = _rules.get(("comm_idx_5" if _tfm_now == 5 else "comm_idx_15") if (is_index or is_comm) else "stock_15", {})
                 _qc = _bb_signal(d, int(r.name), bull, _rule, symbol) if five_min is None else None
                 qualifies = _qc is not None
                 rsi_ok = True   # RSI is judged inside _bb_signal (must for stocks, information for index / commodity 15-min)
@@ -6177,9 +6183,9 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                     base["tf"] = f"{_bb_tf_min()}-min"
                     base["vol_ratio_prev"] = _qc.get("vol_ratio")
                 if outside and qualifies and rsi_ok and st_ok and pv_ok and not active:
-                    if state.already_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct):
+                    if state.already_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct):
                         continue
-                    state.mark_alerted(saved_state, f"{symbol}::BB_BREAK", direction, ct)
+                    state.mark_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct)
                     base["chart_link"] = build_chart_link(symbol, f"{_bb_tf_min()}-min")
                     bb_hits["break"].append(base)
                     base["log_type"] = "BB"
@@ -6187,9 +6193,9 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                 elif active and brk and five_min is None and ct > max(brk) and not outside:
                     # candle closed back INSIDE the band: re-arm (a new alert needs a fresh qualifying break after this).
                     # The re-entry MESSAGE itself is only sent when BB_REENTRY_ALERT is on.
-                    if state.already_alerted(saved_state, f"{symbol}::BB_REENTRY", direction, ct):
+                    if state.already_alerted(saved_state, f"{symbol}::BB_REENTRY{_sfx}", direction, ct):
                         continue
-                    state.mark_alerted(saved_state, f"{symbol}::BB_REENTRY", direction, ct)
+                    state.mark_alerted(saved_state, f"{symbol}::BB_REENTRY{_sfx}", direction, ct)
                     if not getattr(config, "BB_REENTRY_ALERT", False):
                         continue
                     b = d[d["timestamp"].astype(str) == max(brk)]
@@ -7329,8 +7335,10 @@ def _run_bb_live():
         print(f"bb_live warm-up done: {len(wl)} instruments", flush=True)
     except Exception as e:
         print(f"bb_live warm-up failed (passes will prepare themselves): {e}", flush=True)
-    groups = (("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40)),
-              ("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40)))
+    groups = [("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40), tfm, "A"),
+              ("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40), tfm, "B")]
+    if getattr(config, "COMMODITY_5MIN_LIVE", False):       # extra 5-min pass for the MCX commodities (own alert state)
+        groups.append(("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40), 5, "B5"))
     done, rsi_try, rsi_thr, open_done = set(), None, None, False
     while True:
         now = _now_ist()
@@ -7340,14 +7348,14 @@ def _run_bb_live():
         _o_at = now.replace(hour=9, minute=31, second=0, microsecond=0)
         if getattr(config, "OPENING_BIAS_LIVE", True) and not open_done and now < _o_at:
             nxt.append(_o_at)
-        for g, org, insess in groups:
-            cs0 = _bb_latest_closed_start(now, tfm, org)
+        for g, org, insess, gtf, gtag in groups:
+            cs0 = _bb_latest_closed_start(now, gtf, org)
             if cs0 is None:
-                nxt.append(now.replace(hour=org.hour, minute=org.minute, second=0, microsecond=0) + dt.timedelta(minutes=tfm) + delay)
+                nxt.append(now.replace(hour=org.hour, minute=org.minute, second=0, microsecond=0) + dt.timedelta(minutes=gtf) + delay)
                 continue
-            close = cs0 + dt.timedelta(minutes=tfm)
-            key = cs0.strftime("%Y-%m-%d %H:%M:00") + f"|{g}"
-            nxt.append(close + dt.timedelta(minutes=tfm) + delay)
+            close = cs0 + dt.timedelta(minutes=gtf)
+            key = cs0.strftime("%Y-%m-%d %H:%M:00") + f"|{gtag}"
+            nxt.append(close + dt.timedelta(minutes=gtf) + delay)
             if key in done or not insess(now) or now < close + delay:
                 if key not in done and now < close + delay:
                     nxt.append(close + delay)
@@ -7360,7 +7368,11 @@ def _run_bb_live():
                 state.mark_alerted(_st, "BB15_PASS", "DONE", key)
                 _save_state_merged(_st)
                 t0 = time.time()
-                _run_bb_only(now, group=g)
+                _TF_OVR[0] = gtf if gtf != tfm else None
+                try:
+                    _run_bb_only(now, group=g)
+                finally:
+                    _TF_OVR[0] = None
                 print(f"bb_live pass {key} took {time.time() - t0:.0f}s (candle closed {close.strftime('%H:%M:%S')}, started {now.strftime('%H:%M:%S')})", flush=True)
             except Exception as e:
                 import traceback
