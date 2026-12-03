@@ -1226,7 +1226,7 @@ DAY_MOVERS_WINDOW_MIN = 90
 #  RE-ENTRY : after a BREAK alert today, when the same stock's candle closes back INSIDE the band -> second summary.
 BB_ALERT_ENABLED = True
 BB_PERIOD = 20
-BB_STD = 2.0   # 2026-12-03: BB(20, 2) (was 1.2)
+BB_STD = 1.2   # 2026-11-24: 1.2 standard deviations (per request)
 BB_RSI_PERIOD = 14
 ST_PERIOD = 10
 ST_MULT = 3.0
@@ -1490,13 +1490,3 @@ VWAP_MUST = True
 
 # 2026-12-01: no alert when the alert candle itself already moved this much (open -> close, %): the move is over, entry would be late. 0 = off
 BB_MAX_CANDLE_MOVE_PCT = 2.0
-
-
-# ---------- 2026-12-03: PULLBACK / RE-ENTRY entry mode ----------
-# "pullback": the price first closes OUTSIDE the BB (BB_STD) -> silent; the FIRST candle that closes back INSIDE the band alerts,
-# if it still holds the opening 15-min range (ORB), RSI holds the 50 line (bullish >= BB_PB_RSI_MID, bearish <=), close is on the
-# right side of VWAP, MACD side / volume vs previous candle / candle move per BB_RULES + BB_MAX_CANDLE_MOVE_PCT.
-# "outside": the old rule (alert when the candle closes outside the band).
-BB_ENTRY_MODE = "pullback"
-BB_PB_RSI_MID = 50
-BB_PB_WICK_BREAK = True   # True: a candle whose high (bullish) / low (bearish) went outside the band but CLOSED inside also alerts (same candle)
