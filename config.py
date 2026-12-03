@@ -1503,3 +1503,8 @@ BB_PB_WICK_BREAK = True   # True: a candle whose high (bullish) / low (bearish) 
 
 # 2026-12-03: MCX commodities get BOTH 5-min and 15-min alerts in the live loop (5-min has its own alert state / re-arm).
 COMMODITY_5MIN_LIVE = True
+
+# 2026-12-03: ADDITIONAL alert - BB(2) re-entry reversal. Price closed outside the band(2) -> the first candle that closes back
+# INSIDE: red candle from the top = SELL, green candle from the bottom = BUY. Everything else (ORB/VWAP/RSI/MACD/volume) is info.
+BB2_REVERSAL_ENABLED = True
+BB2_STD = 2.0
