@@ -1507,7 +1507,7 @@ COMMODITY_5MIN_LIVE = True
 # 2026-12-03: ADDITIONAL alert - BB(2) re-entry reversal. Price closed outside the band(2) -> the first candle that closes back
 # INSIDE: red candle from the top = SELL, green candle from the bottom = BUY. Everything else (ORB/VWAP/RSI/MACD/volume) is info.
 BB2_REVERSAL_ENABLED = True
-BB2_STD = 2.0
+BB2_STD = 1.2
 
 # 2026-12-03: commodity 15-min BB alert - if price CROSSED the session VWAP on the alert candle, RSI and MACD are information only
 # (not must). Other musts (close outside band, 25% outside, volume, candle move) still apply. False = old rule.
@@ -1516,8 +1516,14 @@ BB_COMM_VWAP_CROSS_RELAX = True
 # ---------- 2026-12-04 ----------
 # Commodity 5-min: a candle that closes OUTSIDE the band (BB_STD) alerts, and so does the first candle that closes back INSIDE it
 # (red from the top = SELL / green from the bottom = BUY), when at least ONE of MACD cross / RSI / volume holds ("any_one" rule).
-COMM5_INSIDE_ENABLED = True
+COMM5_INSIDE_ENABLED = False
 BB_ANY_MACD_CROSS_AGE = 2        # a MACD cross within the last N candles (signal direction) counts as "MACD cross"
 # Low-liquidity filter on the chosen stocks: average daily traded value (Rs crore, last BB_LIQ_DAYS trading days) below this = no alerts.
 BB_MIN_AVG_TURNOVER_CR = 100
 BB_LIQ_DAYS = 10
+
+# 2026-12-04: the BB(2) reversal alert is OFF for stocks (commodity / index keep it). True = stocks get it too.
+BB2_REVERSAL_STOCKS = True
+
+# 2026-12-04: reversal (first candle closing back INSIDE the band after an outside close) = 15-min candle only, for stocks + index +
+# commodities, with band BB2_STD = 1.2 (same as BB_STD). The 5-min commodity inside/reversal alert (COMM5_INSIDE_ENABLED) is OFF.
