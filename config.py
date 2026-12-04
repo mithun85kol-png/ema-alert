@@ -1226,7 +1226,7 @@ DAY_MOVERS_WINDOW_MIN = 90
 #  RE-ENTRY : after a BREAK alert today, when the same stock's candle closes back INSIDE the band -> second summary.
 BB_ALERT_ENABLED = True
 BB_PERIOD = 20
-BB_STD = 2.0   # 2026-12-03: BB(20, 2) (was 1.2)
+BB_STD = 1.2   # 2026-12-03: back to 1.2 (old strategy restored)
 BB_RSI_PERIOD = 14
 ST_PERIOD = 10
 ST_MULT = 3.0
@@ -1398,9 +1398,9 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 30, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 30, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 30, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 15, "outside_min": 25, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
 BB_RSI_UPPER = 60
 BB_RSI_LOWER = 40
@@ -1430,7 +1430,7 @@ RSI75_MONTHLY_BULL_MIN = 60      # bullish needs monthly RSI >= this ("support")
 RSI75_MONTHLY_BEAR_MAX = 40      # bearish needs monthly RSI <= this
 RSI75_TOP5_ONLY = True           # only today's top-5 stocks (F&O list + cash list, first 15 minutes)
 
-BB_MAX_LOT_SIZE = 0     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
+BB_MAX_LOT_SIZE = 250     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
 
 # ---- speed (2026-11-27) ----
 BB_PREFILTER_QUOTES = False   # not needed: the stock universe is fixed (80 chosen + up to 10 from the RSI summary)
@@ -1497,6 +1497,27 @@ BB_MAX_CANDLE_MOVE_PCT = 2.0
 # if it still holds the opening 15-min range (ORB), RSI holds the 50 line (bullish >= BB_PB_RSI_MID, bearish <=), close is on the
 # right side of VWAP, MACD side / volume vs previous candle / candle move per BB_RULES + BB_MAX_CANDLE_MOVE_PCT.
 # "outside": the old rule (alert when the candle closes outside the band).
-BB_ENTRY_MODE = "pullback"
+BB_ENTRY_MODE = "outside"
 BB_PB_RSI_MID = 50
 BB_PB_WICK_BREAK = True   # True: a candle whose high (bullish) / low (bearish) went outside the band but CLOSED inside also alerts (same candle)
+
+# 2026-12-03: MCX commodities get BOTH 5-min and 15-min alerts in the live loop (5-min has its own alert state / re-arm).
+COMMODITY_5MIN_LIVE = True
+
+# 2026-12-03: ADDITIONAL alert - BB(2) re-entry reversal. Price closed outside the band(2) -> the first candle that closes back
+# INSIDE: red candle from the top = SELL, green candle from the bottom = BUY. Everything else (ORB/VWAP/RSI/MACD/volume) is info.
+BB2_REVERSAL_ENABLED = True
+BB2_STD = 2.0
+
+# 2026-12-03: commodity 15-min BB alert - if price CROSSED the session VWAP on the alert candle, RSI and MACD are information only
+# (not must). Other musts (close outside band, 25% outside, volume, candle move) still apply. False = old rule.
+BB_COMM_VWAP_CROSS_RELAX = True
+
+# ---------- 2026-12-04 ----------
+# Commodity 5-min: a candle that closes OUTSIDE the band (BB_STD) alerts, and so does the first candle that closes back INSIDE it
+# (red from the top = SELL / green from the bottom = BUY), when at least ONE of MACD cross / RSI / volume holds ("any_one" rule).
+COMM5_INSIDE_ENABLED = True
+BB_ANY_MACD_CROSS_AGE = 2        # a MACD cross within the last N candles (signal direction) counts as "MACD cross"
+# Low-liquidity filter on the chosen stocks: average daily traded value (Rs crore, last BB_LIQ_DAYS trading days) below this = no alerts.
+BB_MIN_AVG_TURNOVER_CR = 100
+BB_LIQ_DAYS = 10
