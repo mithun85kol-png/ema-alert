@@ -6101,7 +6101,7 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                 colour_ok = (close > o) if bull else (close < o)
                 ct = str(r["timestamp"])
                 if not colour_ok:
-                    print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band(2), NO ALERT: candle {'green' if bull else 'red'} nay", flush=True)
+                    print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: candle {'green' if bull else 'red'} nay", flush=True)
                     continue
                 if state.already_alerted(saved_state, f"{symbol}::{tag}{_sfx}", direction, ct):
                     continue
@@ -6193,7 +6193,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         day = now_ist.date().isoformat()
         today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
         is_fno = symbol.upper() in fno_underlyings
-        if getattr(config, "BB2_REVERSAL_ENABLED", False):
+        if getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
             _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno,
                                "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash")))
         if is_comm and _bb_tf_min() == 5 and getattr(config, "COMM5_INSIDE_ENABLED", False):
@@ -6612,11 +6612,19 @@ def send_bb_summary(hits, now_ist, kind):
         except Exception as e:
             print(f"BB summary send failed: {e}", flush=True)
         return
+    # 2026-12-04: break alerts and reversal alerts go as separate messages, each with its own header (BB ALERT / BB REVERSAL)
+    _rev_hits = [h for h in hits if h.get("mode") == "reversal"]
+    _brk_hits = [h for h in hits if h.get("mode") != "reversal"]
+    if _rev_hits and _brk_hits:
+        send_bb_summary(_brk_hits, now_ist, kind)
+        send_bb_summary(_rev_hits, now_ist, kind)
+        return
+    _is_rev = bool(_rev_hits)
     nb = sum(1 for h in hits if h["direction"] == "BULLISH")
     ns = len(hits) - nb
     ct0 = max(str(h["candle_time"]) for h in hits)[11:16]
     cnt = " \u00b7 ".join(x for x in ((f"\U0001F7E2 {nb} bullish" if nb else ""), (f"\U0001F534 {ns} bearish" if ns else "")) if x)
-    header = f"\U0001F4C8 <b>BB ALERTS</b> (last candle {ct0})\n{cnt}   <i>{_html.escape(BUILD_TAG_SHORT())}</i>"
+    header = (f"\U0001F504 <b>BB REVERSAL</b> (last candle {ct0})" if _is_rev else f"\U0001F4C8 <b>BB ALERT</b> (last candle {ct0})") + f"\n{cnt}   <i>{_html.escape(BUILD_TAG_SHORT())}</i>"
     items = []
     for h in sorted(hits, key=lambda h: (h["direction"] != "BULLISH", h["symbol"])):
         try:
