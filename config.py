@@ -1523,7 +1523,10 @@ BB_MIN_AVG_TURNOVER_CR = 100
 BB_LIQ_DAYS = 10
 
 # 2026-12-04: the BB(2) reversal alert is OFF for stocks (commodity / index keep it). True = stocks get it too.
-BB2_REVERSAL_STOCKS = True
+BB2_REVERSAL_STOCKS = False
 
 # 2026-12-04: reversal (first candle closing back INSIDE the band after an outside close) = 15-min candle only, for stocks + index +
 # commodities, with band BB2_STD = 1.2 (same as BB_STD). The 5-min commodity inside/reversal alert (COMM5_INSIDE_ENABLED) is OFF.
+
+# 2026-12-04 (later): stock reversal OFF (BB2_REVERSAL_STOCKS = False). Commodity 5-min reversal OFF (COMM5_INSIDE_ENABLED = False,
+# and BB2 reversal is 15-min only). Reversal now runs ONLY for index + commodity on the 15-min candle.
