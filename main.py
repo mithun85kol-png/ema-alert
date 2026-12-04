@@ -6101,7 +6101,7 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                 colour_ok = (close > o) if bull else (close < o)
                 ct = str(r["timestamp"])
                 if not colour_ok:
-                    print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: candle {'green' if bull else 'red'} nay", flush=True)
+                    print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band(2), NO ALERT: candle {'green' if bull else 'red'} nay", flush=True)
                     continue
                 if state.already_alerted(saved_state, f"{symbol}::{tag}{_sfx}", direction, ct):
                     continue
@@ -6193,7 +6193,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         day = now_ist.date().isoformat()
         today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
         is_fno = symbol.upper() in fno_underlyings
-        if getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
+        if getattr(config, "BB2_REVERSAL_ENABLED", False):
             _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno,
                                "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash")))
         if is_comm and _bb_tf_min() == 5 and getattr(config, "COMM5_INSIDE_ENABLED", False):
