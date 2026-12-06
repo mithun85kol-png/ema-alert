@@ -1,0 +1,214 @@
+"""Backtest: 15-min BB candle  ->  5-min close breaks the BB candle's close  ->  entry; SL = BB candle low/high; exit = price back at the band.
+
+BULLISH (BUY)
+  1. Setup : a 15-min candle closes above the upper band and passes the CURRENT index rule (config.BB_RULES["comm_idx_15"]
+             via main._bb_signal). That candle = the "BB candle".
+  2. Entry : within the next BT2_ENTRY_WINDOW_CANDLES 5-min candles (default 3 = the following 15 minutes), the first 5-min candle
+             that CLOSES above the BB candle's close. Entry = OPEN of the 5-min candle after it (no lookahead).
+  3. Stop  : BB candle's LOW.
+  4. Exit  : a 5-min candle CLOSES back inside the upper band (close <= band). Exit price = that 5-min close.
+             The band is the one of the last CLOSED 15-min candle, so it updates every 15 minutes with no lookahead.
+             (BT2_EXIT_MODE = "touch" is the alternative: exit as soon as the 5-min low touches the band, fill at the band.)
+             Anything still open exits at the last 5-min close of the day.
+BEARISH (SELL) is the exact mirror (close below the lower band; entry on a 5-min close below the BB candle's close;
+  stop = BB candle HIGH; exit when a 5-min candle closes back above the lower band).
+
+If stop and band are both hit inside one 5-min candle, the STOP is assumed first (conservative).
+One position at a time per index. Same-direction signals need a 15-min close back inside the band first (re-arm), like the live bot.
+P&L (Rs) = points x BACKTEST_DELTA x lot - BACKTEST_COST_PER_TRADE (ATM option proxy; premium/theta/spread NOT modelled).
+
+Run: SCAN_MODE=backtest2 (see the 3-line hook in main.py / scan.yml).
+"""
+import datetime as dt
+import io
+
+import numpy as np
+import pandas as pd
+import requests
+
+import config
+import backtest as B   # reuse fetch_1min / _stats / send
+
+
+def _cfg(name, default):
+    return getattr(config, name, default)
+
+
+def find_trades(d15, d5, name, signal_fn, lot):
+    """Pure function (no network): d15 = indicator frame from main._bb_eval (needs timestamp/open/high/low/close/bb_up/bb_lo),
+    d5 = 5-min candles. signal_fn(i, bull) -> truthy when 15-min candle i is a valid BB candle. Returns list of trade dicts."""
+    window = int(_cfg("BT2_ENTRY_WINDOW_CANDLES", 3))
+    exit_mode = str(_cfg("BT2_EXIT_MODE", "close")).lower()
+    last_entry = _cfg("BACKTEST_LAST_ENTRY", dt.time(15, 0))
+    first_alert = _cfg("BACKTEST_FIRST_ALERT", dt.time(9, 30))
+    delta = float(_cfg("BACKTEST_DELTA", 0.5))
+    cost = float(_cfg("BACKTEST_COST_PER_TRADE", 60))
+    bearish_on = bool(_cfg("BB_BEARISH_ENABLED", True))
+
+    t15 = pd.to_datetime(d15["timestamp"]).reset_index(drop=True)
+    t5 = pd.to_datetime(d5["timestamp"]).reset_index(drop=True)
+    day5 = np.array([x.date() for x in t5])
+    o5, h5, l5, c5 = (d5[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
+    cl15 = d15["close"].astype(float).to_numpy()
+    hi15, lo15 = d15["high"].astype(float).to_numpy(), d15["low"].astype(float).to_numpy()
+    up15, dn15 = d15["bb_up"].astype(float).to_numpy(), d15["bb_lo"].astype(float).to_numpy()
+    # timestamps as float minutes since epoch (independent of pandas' ns/us datetime unit)
+    _ep = pd.Timestamp("1970-01-01", tz="UTC")
+    _mins = lambda s: ((s if s.dt.tz is not None else s.dt.tz_localize("UTC")) - _ep) / pd.Timedelta(minutes=1)
+    t15_ns = _mins(t15).to_numpy()
+    t5_ns = _mins(t5).to_numpy()
+    n15, n5 = len(d15), len(d5)
+    step15 = 15.0
+
+    trades = []
+    armed = {True: True, False: True}
+    busy_until = -1          # 5-min index up to which a position is open
+    for i in range(1, n15 - 1):
+        for bull in (True, False):          # re-arm: a close back inside the band
+            band = up15[i] if bull else dn15[i]
+            if not np.isnan(band) and ((bull and cl15[i] <= band) or ((not bull) and cl15[i] >= band)):
+                armed[bull] = True
+        close_ts = t15.iloc[i] + pd.Timedelta(minutes=15)
+        if close_ts.time() < first_alert:
+            continue
+        for bull in (True, False):
+            if not bull and not bearish_on:
+                continue
+            if not armed[bull]:
+                continue
+            try:
+                ok = signal_fn(i, bull)
+            except Exception:
+                ok = None
+            if not ok:
+                continue
+            armed[bull] = False
+            # first 5-min candle that starts at/after the BB candle's close
+            j0 = int(np.searchsorted(t5_ns, t15_ns[i] + step15, side="left"))
+            if j0 >= n5 or j0 <= busy_until:
+                continue
+            bb_day = t15.iloc[i].date()
+            bb_close = cl15[i]
+            stop = lo15[i] if bull else hi15[i]
+            entry_j = None
+            for j in range(j0, min(j0 + window, n5 - 1)):
+                if day5[j] != bb_day:
+                    break
+                broke = c5[j] > bb_close if bull else c5[j] < bb_close
+                if broke:
+                    entry_j = j + 1
+                    break
+            if entry_j is None or entry_j >= n5 or day5[entry_j] != bb_day or entry_j <= busy_until:
+                continue
+            if t5.iloc[entry_j].time() > last_entry:
+                continue
+            entry = o5[entry_j]
+            sgn = 1.0 if bull else -1.0
+            risk = (entry - stop) * sgn
+            if risk <= 0:
+                continue
+            last_j = entry_j
+            while last_j + 1 < n5 and day5[last_j + 1] == bb_day:
+                last_j += 1
+            ex, ex_j, why = None, last_j, "EOD"
+            for k in range(entry_j, last_j + 1):
+                # band of the last CLOSED 15-min candle at this 5-min candle's start
+                ci = int(np.searchsorted(t15_ns, t5_ns[k], side="right")) - 2
+                band = (up15[ci] if bull else dn15[ci]) if 0 <= ci < n15 else np.nan
+                o, h, l, c = o5[k], h5[k], l5[k], c5[k]
+                if (bull and o <= stop) or ((not bull) and o >= stop):
+                    ex, ex_j, why = o, k, "SL(gap)"
+                    break
+                if (bull and l <= stop) or ((not bull) and h >= stop):
+                    ex, ex_j, why = stop, k, "SL"
+                    break
+                if not np.isnan(band):
+                    if exit_mode == "close":
+                        if (bull and c <= band) or ((not bull) and c >= band):
+                            ex, ex_j, why = c, k, "BAND"
+                            break
+                    else:
+                        if (bull and o <= band) or ((not bull) and o >= band):
+                            ex, ex_j, why = o, k, "BAND(gap)"
+                            break
+                        if (bull and l <= band) or ((not bull) and h >= band):
+                            ex, ex_j, why = band, k, "BAND"
+                            break
+            if ex is None:
+                ex = c5[last_j]
+            pts = (ex - entry) * sgn
+            busy_until = ex_j
+            trades.append({
+                "index": name, "dir": "BUY(CE)" if bull else "SELL(PE)",
+                "bb_candle": str(t15.iloc[i])[:16], "entry_time": str(t5.iloc[entry_j])[:16],
+                "entry": round(float(entry), 2), "stop": round(float(stop), 2), "risk_pts": round(float(risk), 1),
+                "exit": round(float(ex), 2), "exit_time": str(t5.iloc[ex_j])[:16], "why": why,
+                "pts": round(float(pts), 1), "rs": round(float(pts * delta * lot - cost), 1),
+            })
+    return trades
+
+
+def analyse(M, name, df1, lot):
+    t = pd.to_datetime(df1["timestamp"])
+    df1 = df1[(t.dt.time >= dt.time(9, 15)) & (t.dt.time < dt.time(15, 30))]
+    d15 = M._bb_eval(M.resample_75min(df1, "15min", dt.time(9, 15)))
+    d5 = M.resample_75min(df1, "5min", dt.time(9, 15))
+    if d15 is None or d5 is None or len(d5) == 0:
+        return []
+    d5 = d5.reset_index() if "timestamp" not in d5.columns else d5.reset_index(drop=True)
+    rule = (config.BB_RULES or {}).get("comm_idx_15", {})
+    return find_trades(d15, d5, name, lambda i, bull: M._bb_signal(d15, i, bull, rule, name), lot)
+
+
+def run(M):
+    import instruments
+    import time
+    months = int(_cfg("BACKTEST_MONTHS", 6))
+    keys = instruments.resolve_indices(config.INDICES)
+    names = list(_cfg("BACKTEST_INDICES", ["NIFTY 50", "SENSEX"]))
+    lots = _cfg("BACKTEST_LOTS", {"NIFTY 50": 65, "SENSEX": 20})
+    all_trades, notes = [], []
+    for nm in names:
+        key = keys.get(nm)
+        if not key:
+            notes.append(f"{nm}: instrument key paoa jay ni")
+            continue
+        t0 = time.time()
+        df1 = B.fetch_1min(M, key, months)
+        if df1.empty:
+            notes.append(f"{nm}: history paoa jay ni")
+            continue
+        days = pd.to_datetime(df1["timestamp"]).dt.date.nunique()
+        tr = analyse(M, nm, df1, int(lots.get(nm, 1)))
+        all_trades += tr
+        notes.append(f"{nm}: {days} trading day data, {len(tr)} trade ({time.time() - t0:.0f}s)")
+        print(notes[-1], flush=True)
+    text = build_report(all_trades, notes, months)
+    print(text, flush=True)
+    B.send(all_trades, text)
+
+
+def build_report(trades, notes, months):
+    delta = float(_cfg("BACKTEST_DELTA", 0.5))
+    lines = [f"BACKTEST 5m-BREAK (last ~{months} month) BB candle(15m, rule comm_idx_15) -> 5m close beyond BB close -> SL BB low/high -> exit at band "
+             f"[{_cfg('BT2_EXIT_MODE', 'touch')}, entry window {_cfg('BT2_ENTRY_WINDOW_CANDLES', 3)} x 5m]",
+             f"Rs proxy: points x delta {delta:g} x lot - Rs {_cfg('BACKTEST_COST_PER_TRADE', 60):g}/trade. SL-vs-band same candle = SL first.", ""]
+    lines += notes
+    if not trades:
+        return "\n".join(lines + ["", "Kono trade paoa jay ni."])
+    df = pd.DataFrame(trades).sort_values("entry_time")
+    for scope in ["ALL"] + sorted(df["index"].unique()):
+        sub = df if scope == "ALL" else df[df["index"] == scope]
+        s = B._stats(sub["rs"].tolist())
+        pf = "inf" if s["pf"] == float("inf") else f"{s['pf']:.2f}"
+        lines += ["", f"== {scope}: {len(sub)} trade ({(sub['dir'] == 'BUY(CE)').sum()} buy / {(sub['dir'] != 'BUY(CE)').sum()} sell) ==",
+                  f"win {s['win']:.0f}%  total Rs{s['total']:.0f}  avg Rs{s['avg']:.0f}  PF {pf}  maxDD Rs{s['dd']:.0f}  best Rs{s['best']:.0f}  worst Rs{s['worst']:.0f}",
+                  f"avg pts {sub['pts'].mean():+.1f}  avg risk(SL dist) {sub['risk_pts'].mean():.1f} pts  avg win {sub.loc[sub['pts'] > 0, 'pts'].mean() if (sub['pts'] > 0).any() else 0:+.1f} / avg loss {sub.loc[sub['pts'] <= 0, 'pts'].mean() if (sub['pts'] <= 0).any() else 0:+.1f} pts"]
+        for why, g in sub.groupby("why"):
+            lines.append(f"  exit {why:10s}: {len(g):3d} trade, avg {g['pts'].mean():+6.1f} pts, win {(g['pts'] > 0).mean() * 100:3.0f}%")
+        for dr, g in sub.groupby("dir"):
+            lines.append(f"  {dr:9s}: {len(g):3d} trade, win {(g['pts'] > 0).mean() * 100:3.0f}%, total Rs{g['rs'].sum():.0f}")
+        m = sub.assign(month=sub["entry_time"].str[:7]).groupby("month")["rs"].agg(["count", "sum"])
+        lines.append("  month: " + "  ".join(f"{k} {int(r['count'])}t Rs{r['sum']:.0f}" for k, r in m.iterrows()))
+    lines += ["", "NOTE: option premium, theta, spread, slippage model kora hoyni. 6 mash = onek kom sample, regime-er upor nirbhor kore."]
+    return "\n".join(lines)

@@ -944,7 +944,7 @@ POSITION_75MIN_EMA_MIN_BARS = 60
 ENABLED_SCAN_MODES = {
     "full",            # Bollinger + commodity MACD + daily/monthly/EOD/day-movers/opening hooks run from this
     "opening_bias_report", "opening_bias_report_30m", "opening_bias_report_1h",
-    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
+    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "backtest", "backtest2", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
 }
 # Dividend / Bonus / Buyback / Order-win alerts (corporate_actions.py).
 CORPORATE_ACTIONS_ALERT_ENABLED = False
@@ -1563,3 +1563,15 @@ BB_ZONE_MAX_SWING_LEVELS = 6   # keep only the 6 most-touched swing levels (plus
 
 # 2026-12-05: SHORT BB message (header + price/RSI line + one tick line + one S/R line on top, 3-4 lines inside the tap). False = old long message.
 BB_MSG_COMPACT = False
+
+# ---------- Backtest (SCAN_MODE=backtest, see backtest.py) ----------
+BACKTEST_MONTHS = 6
+BACKTEST_INDICES = ["NIFTY 50", "SENSEX"]
+BACKTEST_LOTS = {"NIFTY 50": 65, "SENSEX": 20}
+BACKTEST_DELTA = 0.5            # ATM option proxy: option P&L ~ delta x index points x lot
+BACKTEST_MAX_LOSS_RS = 500
+BACKTEST_COST_PER_TRADE = 60    # brokerage + charges + slippage guess, Rs per round trip
+
+# ---------- Backtest 2: 15-min BB candle + 5-min breakout entry (backtest_5m_break.py, SCAN_MODE=backtest2) ----------
+BT2_ENTRY_WINDOW_CANDLES = 3   # 5-min candles after the BB candle in which a close beyond the BB candle's close must happen
+BT2_EXIT_MODE = "close"        # "close" = exit when a 5-min candle CLOSES back inside the band; "touch" = as soon as it touches the band

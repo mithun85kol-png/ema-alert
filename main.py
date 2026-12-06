@@ -7949,6 +7949,14 @@ def _run_inner():
     if mode == "groww_links":
         _run_groww_links()
         return
+    if mode == "backtest":      # one-off: Nifty / Sensex 15-min backtest of the BB alert rule (see backtest.py)
+        import backtest
+        backtest.run(sys.modules[__name__])
+        return
+    if mode == "backtest2":     # one-off: 15-min BB candle + 5-min breakout entry backtest (see backtest_5m_break.py)
+        import backtest_5m_break
+        backtest_5m_break.run(sys.modules[__name__])
+        return
     if mode == "bb_live":
         _run_bb_live()
         return
