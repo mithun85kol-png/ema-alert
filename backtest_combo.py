@@ -46,6 +46,8 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True, o
     opt = opt or {}
     tgt_mode = opt.get("target", "opp")          # "opp" = opposite band, "mid" = middle band (20 SMA)
     rsi_ext = float(opt.get("rsi_ext", 0))       # >0: the outside excursion must have reached RSI >= this (SELL) / <= 100-this (BUY)
+    hold_one = str(opt.get("hold", _cfg("BT4_B_HOLD", "target"))).lower() == "one"     # "one" = exit at the CLOSE of the entry candle
+    use_sl = bool(opt.get("use_sl", _cfg("BT4_B_USE_SL", True)))
     sl_mode = opt.get("sl", "exc")               # "exc" = beyond the whole excursion, "cand" = beyond the reversal candle only
     rsi = d["rsi"].astype(float).to_numpy() if "rsi" in d.columns else np.full(len(d), np.nan)
 
@@ -112,15 +114,18 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True, o
             last_j = ej
             while last_j + 1 < n and day[last_j + 1] == day[i]:
                 last_j += 1
-            ex, ex_j, why = None, last_j, "EOD"
-            for k in range(ej, last_j + 1):
+            end_j = ej if hold_one else last_j
+            ex, ex_j, why = None, end_j, ("1-CANDLE" if hold_one else "EOD")
+            for k in range(ej, end_j + 1):
                 tgt = ((up[k - 1] + dn[k - 1]) / 2.0) if tgt_mode == "mid" else (dn[k - 1] if sell else up[k - 1])   # target of the last CLOSED candle
-                if (sell and o[k] >= stop) or ((not sell) and o[k] <= stop):
+                if use_sl and ((sell and o[k] >= stop) or ((not sell) and o[k] <= stop)):
                     ex, ex_j, why = o[k], k, "SL(gap)"
                     break
-                if (sell and h[k] >= stop) or ((not sell) and l[k] <= stop):
+                if use_sl and ((sell and h[k] >= stop) or ((not sell) and l[k] <= stop)):
                     ex, ex_j, why = stop, k, "SL"
                     break
+                if hold_one:
+                    continue
                 if not np.isnan(tgt):
                     if (sell and o[k] <= tgt) or ((not sell) and o[k] >= tgt):
                         ex, ex_j, why = o[k], k, "TARGET(gap)"
@@ -129,7 +134,7 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True, o
                         ex, ex_j, why = tgt, k, "TARGET"
                         break
             if ex is None:
-                ex = c[last_j]
+                ex = c[end_j]
             pts = (ex - entry) * sgn
             busy_until = ex_j
             taken.add((day[i], side))
@@ -175,6 +180,59 @@ def grid_report(all_grid):
         per = " ".join(f"{nm[:3]} {df[df['index'] == nm]['rs'].sum():.0f}" for nm in sorted(df["index"].unique()))
         lines.append(f"{lb[:26]:26s} n{s['n']:3d} win{s['win']:3.0f}% PF{pf:>5s} Rs{s['total']:6.0f} DD{s['dd']:6.0f} | H1 {h1:6.0f} H2 {h2:6.0f} | +mo {int((mo > 0).sum())}/{len(mo)} | {per}")
     lines.append("READ: pick a variant only if PF > 1.3, H1 and H2 BOTH positive, both indices positive, most months positive. Otherwise it is noise.")
+    return lines
+
+
+def stress_report(trades, strategy="A breakout", only_dir=None):
+    """Cost stress-test + walk-forward for one strategy. Pure function over the trade list (no network)."""
+    tr = [x for x in trades if x.get("strategy") == strategy and (only_dir is None or x.get("dir") == only_dir)]
+    lines = ["", f"=========== STRESS TEST: {strategy}{' ' + only_dir + ' ONLY' if only_dir else ''} ==========="]
+    if len(tr) < 10:
+        return lines + ["too few trades"]
+    df = pd.DataFrame(tr)
+    df["t"] = pd.to_datetime(df["entry_time"])
+    df = df.sort_values("t").reset_index(drop=True)
+    lots = _cfg("BACKTEST_LOTS", {"NIFTY 50": 65, "SENSEX": 20})
+    delta = float(_cfg("BACKTEST_DELTA", 0.5))
+    base_cost = float(_cfg("BACKTEST_COST_PER_TRADE", 60))
+
+    def pf_of(r):
+        w, l = r[r > 0].sum(), -r[r <= 0].sum()
+        return float("inf") if l <= 0 else w / l
+
+    lines.append("1) COST / SLIPPAGE: extra Rs per trade on top of the base cost (1 index pt ~ Rs 32 Nifty / Rs 10 Sensex)")
+    for extra in (0, 60, 120, 200, 300):
+        r = df["rs"] - extra
+        s = P._stats(r.tolist())
+        n_ok = sum(1 for ix, g in df.assign(r=r).groupby("index") if g["r"].sum() > 0)
+        pf = pf_of(r)
+        lines.append(f"  extra Rs{extra:3d}: total Rs{s['total']:7.0f}  PF {('inf' if pf == float('inf') else f'{pf:.2f}'):>4s}  win {s['win']:3.0f}%  DD Rs{s['dd']:6.0f}  indices positive {n_ok}/{df['index'].nunique()}")
+    be = df["rs"].sum() / len(df)
+    lines.append(f"  break-even extra cost = about Rs{be:.0f} per trade (above this the strategy loses money)")
+
+    lines.append("2) WALK-FORWARD: the period cut into 4 equal parts (is it stable or one lucky stretch?)")
+    n = len(df)
+    for k in range(4):
+        g = df.iloc[k * n // 4:(k + 1) * n // 4]
+        pf = pf_of(g["rs"])
+        lines.append(f"  part {k + 1} ({str(g['t'].iloc[0])[:10]} to {str(g['t'].iloc[-1])[:10]}): {len(g):3d} trade  total Rs{g['rs'].sum():7.0f}  PF {('inf' if pf == float('inf') else f'{pf:.2f}'):>4s}")
+
+    lines.append("3) ONE-LUCKY-TRADE CHECK")
+    for k in (0, 3, 5, 10):
+        r = df["rs"].sort_values(ascending=False).iloc[k:]
+        lines.append(f"  without best {k:2d} trade: total Rs{r.sum():7.0f}  PF {pf_of(r):.2f}")
+
+    mo = df.groupby(df["t"].dt.to_period("M"))["rs"].sum()
+    lines.append(f"4) MONTHS: positive {(mo > 0).sum()}/{len(mo)}, best Rs{mo.max():.0f}, worst Rs{mo.min():.0f}")
+    lines.append("5) STREAK: longest losing run = " + str(max((len(list(g)) for k, g in __import__('itertools').groupby(df['rs'] <= 0) if k), default=0)) + " trade")
+
+    lines.append("6) VERDICT RULE: still positive at extra Rs120, 3 of 4 parts positive, positive without the best 5 trades, both indices positive -> worth paper-trading. Otherwise not.")
+    r120 = (df["rs"] - 120)
+    parts_pos = sum(1 for k in range(4) if df.iloc[k * n // 4:(k + 1) * n // 4]["rs"].sum() > 0)
+    no5 = df["rs"].sort_values(ascending=False).iloc[5:].sum()
+    idx_ok = all(g["rs"].sum() > 0 for _, g in df.groupby("index"))
+    ok = [r120.sum() > 0, parts_pos >= 3, no5 > 0, idx_ok]
+    lines.append("   checks: cost120 " + ("PASS" if ok[0] else "FAIL") + " | parts " + ("PASS" if ok[1] else "FAIL") + f"({parts_pos}/4)" + " | no-best-5 " + ("PASS" if ok[2] else "FAIL") + " | both indices " + ("PASS" if ok[3] else "FAIL"))
     return lines
 
 
@@ -236,6 +294,10 @@ def run(M):
                      + f", A {len(a)} trade, B {len(b)} trade ({time.time() - t0:.0f}s)")
         print(notes[-1], flush=True)
     text = build_report(all_trades, notes, months)
+    if _cfg("BT4_STRESS", True):
+        text += "\n" + "\n".join(stress_report(all_trades, "A breakout"))
+        text += "\n" + "\n".join(stress_report(all_trades, "A breakout", only_dir="SELL(PE)"))
+        text += "\n" + "\n".join(stress_report(all_trades, "A breakout", only_dir="BUY(CE)"))
     if _cfg("BT4_GRID", False) and getattr(analyse, "grid", None):
         text += "\n" + "\n".join(grid_report(analyse.grid))
         for nm, gd in analyse.grid.items():
@@ -266,7 +328,7 @@ def build_report(trades, notes, months):
              f"{'EXPIRY DAYS ONLY' if _cfg('BT2_EXPIRY_ONLY', True) else 'ALL DAYS'}, "
              f"{'max 1 call + 1 put/day' if _cfg('BT3_ONE_CALL_ONE_PUT', True) else 'no daily limit'} (last ~{months} month)",
              "A = BB candle outside band -> 5m close beyond it -> SL BB candle extreme -> exit when close back inside band",
-             "B = outside-band excursion -> first candle back inside (right colour) -> SL beyond the excursion extreme -> target = opposite band",
+             ("B = outside-band excursion -> first 15-min candle closes back inside (right colour) -> ENTRY next candle OPEN -> EXIT that same candle's CLOSE (SL beyond the excursion extreme stays active)" if str(_cfg("BT4_B_HOLD", "target")).lower() == "one" else "B = outside-band excursion -> first candle back inside (right colour) -> SL beyond the excursion extreme -> target = opposite band"),
              f"Rs proxy: points x delta {float(_cfg('BACKTEST_DELTA', 0.5)):g} x lot - Rs {float(_cfg('BACKTEST_COST_PER_TRADE', 60)):g}/trade. SL-vs-target same candle = SL first.", ""]
     lines += notes
     if not trades:

@@ -116,6 +116,7 @@ def find_trades(d15, d5, name, signal_fn, lot, only_days=None, tf=5, one_per_dir
     d5 = 5-min candles. signal_fn(i, bull) -> truthy when 15-min candle i is a valid BB candle. Returns list of trade dicts."""
     window = int(_cfg("BT2_ENTRY_WINDOW_CANDLES", 3))
     exit_mode = str(_cfg("BT2_EXIT_MODE", "close")).lower()
+    exit_delay = str(_cfg("BT2_EXIT_DELAY", "none")).lower()   # "none" = exit at the close of the signal candle; "next_open" = next candle's open; "next_close" = next 5-min candle's CLOSE, "next_15m_close" = close of the NEXT 15-min candle
     last_entry = _cfg("BACKTEST_LAST_ENTRY", dt.time(15, 0))
     first_alert = _cfg("BACKTEST_FIRST_ALERT", dt.time(9, 30))
     delta = float(_cfg("BACKTEST_DELTA", 0.5))
@@ -125,6 +126,9 @@ def find_trades(d15, d5, name, signal_fn, lot, only_days=None, tf=5, one_per_dir
     t15 = pd.to_datetime(d15["timestamp"]).reset_index(drop=True)
     t5 = pd.to_datetime(d5["timestamp"]).reset_index(drop=True)
     day5 = np.array([x.date() for x in t5])
+    day_first_min = {}
+    for _i in range(len(t5)):
+        day_first_min.setdefault(day5[_i], t5.iloc[_i].hour * 60 + t5.iloc[_i].minute)
     o5, h5, l5, c5 = (d5[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
     cl15 = d15["close"].astype(float).to_numpy()
     hi15, lo15 = d15["high"].astype(float).to_numpy(), d15["low"].astype(float).to_numpy()
@@ -207,7 +211,42 @@ def find_trades(d15, d5, name, signal_fn, lot, only_days=None, tf=5, one_per_dir
                 if not np.isnan(band):
                     if exit_mode == "close":
                         if (bull and c <= band) or ((not bull) and c >= band):
-                            ex, ex_j, why = c, k, "BAND"
+                            if exit_delay == "next_open" and k + 1 <= last_j:
+                                ex, ex_j, why = o5[k + 1], k + 1, "BAND"     # signal known only after the close -> fill at the next open
+                            elif exit_delay == "next_close" and k + 1 <= last_j:
+                                n_ = k + 1                                   # hold ONE more candle; the stop still protects inside it
+                                if (bull and o5[n_] <= stop) or ((not bull) and o5[n_] >= stop):
+                                    ex, ex_j, why = o5[n_], n_, "SL(gap)"
+                                elif (bull and l5[n_] <= stop) or ((not bull) and h5[n_] >= stop):
+                                    ex, ex_j, why = stop, n_, "SL"
+                                else:
+                                    ex, ex_j, why = c5[n_], n_, "BAND"       # exit at the CLOSE of the next candle
+                            elif exit_delay == "next_15m_close" and k + 1 <= last_j:
+                                # signal candle k closes at T. The NEXT 15-min candle = the first 15-min candle that STARTS at/after T
+                                # (15-min grid counted from the day's first candle). Exit at ITS close = close of the 5-min candle that
+                                # starts 10 min after that 15-min candle's start. Stop stays active the whole time.
+                                first_m = day_first_min[day5[k]]
+                                t_end = t5[k].hour * 60 + t5[k].minute + 5 - first_m
+                                b_start = -(-t_end // 15) * 15
+                                tgt_m = first_m + b_start + 10
+                                m_idx = None
+                                for q in range(k + 1, last_j + 1):
+                                    if t5[q].hour * 60 + t5[q].minute >= tgt_m:
+                                        m_idx = q
+                                        break
+                                if m_idx is None:
+                                    m_idx = last_j                          # day ends first -> the last candle of the day
+                                for q in range(k + 1, m_idx + 1):
+                                    if (bull and o5[q] <= stop) or ((not bull) and o5[q] >= stop):
+                                        ex, ex_j, why = o5[q], q, "SL(gap)"
+                                        break
+                                    if (bull and l5[q] <= stop) or ((not bull) and h5[q] >= stop):
+                                        ex, ex_j, why = stop, q, "SL"
+                                        break
+                                if ex is None:
+                                    ex, ex_j, why = c5[m_idx], m_idx, "BAND"
+                            else:
+                                ex, ex_j, why = c, k, "BAND"
                             break
                     else:
                         if (bull and o <= band) or ((not bull) and o >= band):

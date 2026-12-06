@@ -1585,4 +1585,8 @@ BT3_RULE = "comm_idx_15"        # which config.BB_RULES entry decides the BB can
 # ---------- Backtest 4: strategy A (breakout) vs B (BB reversal) in one run (backtest_combo.py, SCAN_MODE=backtest4) ----------
 BT4_TF = 15               # candle length in minutes for the BB candles of BOTH strategies (5 or 15) - now 15-min
 BT4_REV_STOP_BUFFER = 0.0 # strategy B: extra points beyond the extreme of the outside excursion for the stop loss
-BT4_GRID = True           # also run 7 variants of strategy B (target / RSI / stop) and print a comparison table
+BT4_GRID = False          # True = also run the 7 variants of strategy B (they all failed - kept off)
+BT4_STRESS = True         # cost-stress + walk-forward report for strategy A
+BT2_EXIT_DELAY = "none"   # A: after a 5-min candle closes back inside the band: "none" = exit at that close, "next_open", "next_close" = next 5-min close, "next_15m_close" = close of the NEXT 15-min candle (stop stays active)
+BT4_B_HOLD = "one"        # strategy B: "one" = enter at the next candle OPEN, exit at the CLOSE of that same candle; "target" = old rule (SL / opposite band / EOD)
+BT4_B_USE_SL = True       # B one-candle: keep the stop (beyond the excursion extreme) inside the candle. False = no stop at all
