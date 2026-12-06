@@ -301,7 +301,7 @@ def run(M):
 def build_report(trades, notes, months):
     delta = float(_cfg("BACKTEST_DELTA", 0.5))
     lines = [f"BACKTEST 5m-BREAK {'EXPIRY DAYS ONLY (Nifty Tue / Sensex Thu, holiday = previous day)' if _cfg('BT2_EXPIRY_ONLY', True) else 'ALL DAYS'} (last ~{months} month) BB candle(15m, rule comm_idx_15) -> 5m close beyond BB close -> SL BB low/high -> exit at band "
-             f"[{_cfg('BT2_EXIT_MODE', 'touch')}, entry window {_cfg('BT2_ENTRY_WINDOW_CANDLES', 3)} x 5m]",
+             f"[{_cfg('BT2_EXIT_MODE', 'close')}, entry window {_cfg('BT2_ENTRY_WINDOW_CANDLES', 3)} x 5m]",
              f"Rs proxy: points x delta {delta:g} x lot - Rs {_cfg('BACKTEST_COST_PER_TRADE', 60):g}/trade. SL-vs-band same candle = SL first.", ""]
     lines += notes
     if not trades:

@@ -7957,6 +7957,14 @@ def _run_inner():
         import backtest_5m_break
         backtest_5m_break.run(sys.modules[__name__])
         return
+    if mode == "backtest3":     # one-off: 5-min BB candle + 5-min breakout entry, 1 call + 1 put per day (see backtest_5m_bb.py)
+        import backtest_5m_bb
+        backtest_5m_bb.run(sys.modules[__name__])
+        return
+    if mode == "backtest4":     # one-off: strategy A (breakout) vs B (BB reversal) side by side (see backtest_combo.py)
+        import backtest_combo
+        backtest_combo.run(sys.modules[__name__])
+        return
     if mode == "bb_live":
         _run_bb_live()
         return

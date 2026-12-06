@@ -1,0 +1,224 @@
+"""Backtest 4: TWO strategies in ONE run on the same Nifty / Sensex data, reported side by side.
+
+STRATEGY A  = "BB breakout + 5-min trigger"  (same as backtest_5m_bb.py)
+   BB candle closes outside the band (rule BT3_RULE) -> within BT2_ENTRY_WINDOW_CANDLES 5-min candles one closes beyond the BB candle's
+   close -> entry next open -> SL = BB candle low/high -> exit when a 5-min candle closes back inside the band.
+
+STRATEGY B  = "BB reversal"  (the reverse idea: fade the move outside the band)
+   SELL (put): a candle closes ABOVE the upper band (the "outside excursion"). The FIRST later candle that closes back INSIDE the band
+               and is RED = signal. Entry = OPEN of the next candle.
+   BUY (call): mirror - a candle closes BELOW the lower band; the first candle that closes back inside and is GREEN = signal.
+   STOP LOSS : OUTSIDE the band = the extreme of the whole outside excursion (SELL: highest high from the first outside candle up to and
+               including the reversal candle; BUY: lowest low) +/- BT4_REV_STOP_BUFFER points.
+   TARGET    : the OPPOSITE band (SELL: lower band, BUY: upper band). The band of the last CLOSED candle is used (no lookahead); filled at
+               the band when price touches it (at the open if it gaps through).
+   If the first candle back inside has the wrong colour, that excursion is dropped (no trade). End of day: exit at the last close.
+
+Both run on BT4_TF-minute candles (5 default, or 15). Same filters for both: expiry-only (BT2_EXPIRY_ONLY), max 1 call + 1 put per index per
+day (BT3_ONE_CALL_ONE_PUT), one position at a time inside a strategy, stop before target when both are inside one candle.
+A and B are simulated independently on the same data (they may overlap in time); "COMBINED" simply adds their trades.
+P&L (Rs) = points x BACKTEST_DELTA x lot - BACKTEST_COST_PER_TRADE (ATM option proxy; premium/theta/spread NOT modelled).
+
+Run: SCAN_MODE=backtest4. Needs backtest_5m_bb.py next to it.
+"""
+import datetime as dt
+import time
+
+import numpy as np
+import pandas as pd
+
+import config
+import backtest_5m_bb as P
+
+
+def _cfg(name, default):
+    return getattr(config, name, default)
+
+
+def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
+    """Strategy B on the indicator frame d (needs timestamp/open/high/low/close/bb_up/bb_lo). Pure function, no network."""
+    delta = float(_cfg("BACKTEST_DELTA", 0.5))
+    cost = float(_cfg("BACKTEST_COST_PER_TRADE", 60))
+    last_entry = _cfg("BACKTEST_LAST_ENTRY", dt.time(15, 0))
+    first_alert = _cfg("BACKTEST_FIRST_ALERT", dt.time(9, 30))
+    buf = float(_cfg("BT4_REV_STOP_BUFFER", 0.0))
+    bearish_on = bool(_cfg("BB_BEARISH_ENABLED", True))
+
+    ts = pd.to_datetime(d["timestamp"]).reset_index(drop=True)
+    day = np.array([x.date() for x in ts])
+    o, h, l, c = (d[k].astype(float).to_numpy() for k in ("open", "high", "low", "close"))
+    up, dn = d["bb_up"].astype(float).to_numpy(), d["bb_lo"].astype(float).to_numpy()
+    n = len(d)
+
+    trades, taken = [], set()
+    state = {"SELL": None, "BUY": None}     # (extreme price) of the running outside excursion
+    busy_until = -1
+    for i in range(1, n - 1):
+        if day[i] != day[i - 1]:
+            state = {"SELL": None, "BUY": None}
+        if np.isnan(up[i]) or np.isnan(dn[i]):
+            continue
+        for side in ("SELL", "BUY"):
+            sell = side == "SELL"
+            outside = c[i] > up[i] if sell else c[i] < dn[i]
+            if outside:
+                st = state[side]
+                state[side] = (max(st, h[i]) if sell else min(st, l[i])) if st is not None else (h[i] if sell else l[i])
+                continue
+            st = state[side]
+            if st is None:
+                continue
+            state[side] = None                       # the first candle back inside ends this excursion, trade or not
+            if (sell and not c[i] < o[i]) or ((not sell) and not c[i] > o[i]):
+                continue                             # wrong colour -> no reversal signal
+            if sell and not bearish_on:
+                continue
+            if (ts.iloc[i] + pd.Timedelta(minutes=tf)).time() < first_alert:
+                continue
+            if only_days is not None and day[i] not in only_days:
+                continue
+            if one_per_dir and (day[i], side) in taken:
+                continue
+            ej = i + 1
+            if ej >= n or day[ej] != day[i] or ej <= busy_until or ts.iloc[ej].time() > last_entry:
+                continue
+            ext = max(st, h[i]) if sell else min(st, l[i])
+            stop = ext + buf if sell else ext - buf
+            entry = o[ej]
+            sgn = -1.0 if sell else 1.0
+            risk = (stop - entry) if sell else (entry - stop)
+            if risk <= 0:
+                continue
+            tgt0 = dn[i] if sell else up[i]
+            if not np.isnan(tgt0) and ((sell and entry <= tgt0) or ((not sell) and entry >= tgt0)):
+                continue                             # price is already beyond the opposite band at entry - nothing left to target
+            last_j = ej
+            while last_j + 1 < n and day[last_j + 1] == day[i]:
+                last_j += 1
+            ex, ex_j, why = None, last_j, "EOD"
+            for k in range(ej, last_j + 1):
+                tgt = dn[k - 1] if sell else up[k - 1]          # opposite band of the last CLOSED candle
+                if (sell and o[k] >= stop) or ((not sell) and o[k] <= stop):
+                    ex, ex_j, why = o[k], k, "SL(gap)"
+                    break
+                if (sell and h[k] >= stop) or ((not sell) and l[k] <= stop):
+                    ex, ex_j, why = stop, k, "SL"
+                    break
+                if not np.isnan(tgt):
+                    if (sell and o[k] <= tgt) or ((not sell) and o[k] >= tgt):
+                        ex, ex_j, why = o[k], k, "TARGET(gap)"
+                        break
+                    if (sell and l[k] <= tgt) or ((not sell) and h[k] >= tgt):
+                        ex, ex_j, why = tgt, k, "TARGET"
+                        break
+            if ex is None:
+                ex = c[last_j]
+            pts = (ex - entry) * sgn
+            busy_until = ex_j
+            taken.add((day[i], side))
+            trades.append({
+                "strategy": "B reversal", "index": name, "dir": "SELL(PE)" if sell else "BUY(CE)",
+                "bb_candle": str(ts.iloc[i])[:16], "entry_time": str(ts.iloc[ej])[:16],
+                "entry": round(float(entry), 2), "stop": round(float(stop), 2), "risk_pts": round(float(risk), 1),
+                "exit": round(float(ex), 2), "exit_time": str(ts.iloc[ex_j])[:16], "why": why,
+                "pts": round(float(pts), 1), "rs": round(float(pts * delta * lot - cost), 1),
+            })
+    return trades
+
+
+def analyse(M, name, df1, lot):
+    t = pd.to_datetime(df1["timestamp"])
+    df1 = df1[(t.dt.time >= dt.time(9, 15)) & (t.dt.time < dt.time(15, 30))]
+    tf = int(_cfg("BT4_TF", 5))
+    d5 = M.resample_75min(df1, "5min", dt.time(9, 15))
+    if d5 is None or len(d5) == 0:
+        return [], []
+    d5 = d5.reset_index(drop=True)
+    dbb = M._bb_eval(d5 if tf == 5 else M.resample_75min(df1, f"{tf}min", dt.time(9, 15)))
+    if dbb is None:
+        return [], []
+    only = None
+    if _cfg("BT2_EXPIRY_ONLY", True):
+        wd = _cfg("BT2_EXPIRY_WEEKDAY", {"NIFTY 50": 1, "SENSEX": 3}).get(name)
+        if wd is None:
+            return [], []
+        only = P.expiry_days(pd.to_datetime(df1["timestamp"]).dt.date.unique(), wd)
+        analyse.exp = getattr(analyse, "exp", {})
+        analyse.exp[name] = len(only)
+    one = bool(_cfg("BT3_ONE_CALL_ONE_PUT", True))
+    rule = (config.BB_RULES or {}).get(_cfg("BT3_RULE", "comm_idx_15"), {})
+    a = P.find_trades(dbb, d5, name, lambda i, bull: M._bb_signal(dbb, i, bull, rule, name), lot, only, tf=tf, one_per_dir=one)
+    for x in a:
+        x["strategy"] = "A breakout"
+    b = find_reversal_trades(dbb, name, lot, only, tf=tf, one_per_dir=one)
+    return a, b
+
+
+def run(M):
+    import instruments
+    months = int(_cfg("BACKTEST_MONTHS", 6))
+    keys = instruments.resolve_indices(config.INDICES)
+    names = list(_cfg("BACKTEST_INDICES", ["NIFTY 50", "SENSEX"]))
+    lots = _cfg("BACKTEST_LOTS", {"NIFTY 50": 65, "SENSEX": 20})
+    all_trades, notes = [], []
+    for nm in names:
+        key = keys.get(nm)
+        if not key:
+            notes.append(f"{nm}: instrument key paoa jay ni")
+            continue
+        t0 = time.time()
+        df1 = P.fetch_1min(M, key, months)
+        if df1.empty:
+            notes.append(f"{nm}: history paoa jay ni")
+            continue
+        days = pd.to_datetime(df1["timestamp"]).dt.date.nunique()
+        a, b = analyse(M, nm, df1, int(lots.get(nm, 1)))
+        all_trades += a + b
+        ex = getattr(analyse, "exp", {}).get(nm)
+        notes.append(f"{nm}: {days} trading day data" + (f", {ex} expiry day" if ex is not None else "")
+                     + f", A {len(a)} trade, B {len(b)} trade ({time.time() - t0:.0f}s)")
+        print(notes[-1], flush=True)
+    text = build_report(all_trades, notes, months)
+    print(text, flush=True)
+    P.send(all_trades, text)
+
+
+def _section(lines, sub, title):
+    s = P._stats(sub["rs"].tolist())
+    pf = "inf" if s["pf"] == float("inf") else f"{s['pf']:.2f}"
+    wins, loss = sub[sub["pts"] > 0], sub[sub["pts"] <= 0]
+    lines += ["", f"-- {title}: {len(sub)} trade ({(sub['dir'] == 'BUY(CE)').sum()} buy / {(sub['dir'] != 'BUY(CE)').sum()} sell) --",
+              f"win {s['win']:.0f}%  total Rs{s['total']:.0f}  avg Rs{s['avg']:.0f}  PF {pf}  maxDD Rs{s['dd']:.0f}  best Rs{s['best']:.0f}  worst Rs{s['worst']:.0f}",
+              f"avg pts {sub['pts'].mean():+.1f}  avg risk {sub['risk_pts'].mean():.1f} pts  avg win {wins['pts'].mean() if len(wins) else 0:+.1f} / avg loss {loss['pts'].mean() if len(loss) else 0:+.1f} pts"]
+    for why, g in sub.groupby("why"):
+        lines.append(f"  exit {why:11s}: {len(g):3d} trade, avg {g['pts'].mean():+6.1f} pts, win {(g['pts'] > 0).mean() * 100:3.0f}%")
+    for dr, g in sub.groupby("dir"):
+        lines.append(f"  {dr:9s}: {len(g):3d} trade, win {(g['pts'] > 0).mean() * 100:3.0f}%, total Rs{g['rs'].sum():.0f}")
+    m = sub.assign(month=sub["entry_time"].str[:7]).groupby("month")["rs"].agg(["count", "sum"])
+    lines.append("  month: " + "  ".join(f"{k} {int(r['count'])}t Rs{r['sum']:.0f}" for k, r in m.iterrows()))
+
+
+def build_report(trades, notes, months):
+    tf = int(_cfg("BT4_TF", 5))
+    lines = [f"BACKTEST 4: A breakout vs B BB-reversal, {tf}-min candles, "
+             f"{'EXPIRY DAYS ONLY' if _cfg('BT2_EXPIRY_ONLY', True) else 'ALL DAYS'}, "
+             f"{'max 1 call + 1 put/day' if _cfg('BT3_ONE_CALL_ONE_PUT', True) else 'no daily limit'} (last ~{months} month)",
+             "A = BB candle outside band -> 5m close beyond it -> SL BB candle extreme -> exit when close back inside band",
+             "B = outside-band excursion -> first candle back inside (right colour) -> SL beyond the excursion extreme -> target = opposite band",
+             f"Rs proxy: points x delta {float(_cfg('BACKTEST_DELTA', 0.5)):g} x lot - Rs {float(_cfg('BACKTEST_COST_PER_TRADE', 60)):g}/trade. SL-vs-target same candle = SL first.", ""]
+    lines += notes
+    if not trades:
+        return "\n".join(lines + ["", "Kono trade paoa jay ni."])
+    df = pd.DataFrame(trades).sort_values("entry_time")
+    for scope in ["ALL"] + sorted(df["index"].unique()):
+        sub = df if scope == "ALL" else df[df["index"] == scope]
+        lines += ["", f"=========== {scope} ==========="]
+        for strat in ("A breakout", "B reversal"):
+            g = sub[sub["strategy"] == strat]
+            if len(g):
+                _section(lines, g, strat)
+            else:
+                lines += ["", f"-- {strat}: 0 trade --"]
+        _section(lines, sub, "COMBINED (A + B, simple sum)")
+    lines += ["", "NOTE: option premium, theta, spread, slippage model kora hoyni. Sample choto hole result noise hote pare."]
+    return "\n".join(lines)

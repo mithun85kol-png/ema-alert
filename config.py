@@ -944,7 +944,7 @@ POSITION_75MIN_EMA_MIN_BARS = 60
 ENABLED_SCAN_MODES = {
     "full",            # Bollinger + commodity MACD + daily/monthly/EOD/day-movers/opening hooks run from this
     "opening_bias_report", "opening_bias_report_30m", "opening_bias_report_1h",
-    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "backtest", "backtest2", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
+    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "backtest", "backtest2", "backtest3", "backtest4", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
 }
 # Dividend / Bonus / Buyback / Order-win alerts (corporate_actions.py).
 CORPORATE_ACTIONS_ALERT_ENABLED = False
@@ -1577,3 +1577,11 @@ BT2_ENTRY_WINDOW_CANDLES = 3   # 5-min candles after the BB candle in which a cl
 BT2_EXIT_MODE = "close"        # "close" = exit when a 5-min candle CLOSES back inside the band; "touch" = as soon as it touches the band
 BT2_EXPIRY_ONLY = True                                   # True = trade only on the weekly expiry day of each index; False = every day
 BT2_EXPIRY_WEEKDAY = {"NIFTY 50": 1, "SENSEX": 3}        # Mon=0 ... Nifty weekly expiry = Tuesday, Sensex weekly expiry = Thursday (holiday -> previous trading day)
+
+# ---------- Backtest 3: 5-min BB candle + 5-min breakout, 1 call + 1 put per day (backtest_5m_bb.py, SCAN_MODE=backtest3) ----------
+BT3_ONE_CALL_ONE_PUT = True     # per index per day at most ONE call and ONE put (the first trade of each direction). False = no daily limit
+BT3_RULE = "comm_idx_15"        # which config.BB_RULES entry decides the BB candle (same index rule as before, now on 5-min candles). Alternative: "comm_idx_5"
+
+# ---------- Backtest 4: strategy A (breakout) vs B (BB reversal) in one run (backtest_combo.py, SCAN_MODE=backtest4) ----------
+BT4_TF = 5                # candle length in minutes for the BB candles of BOTH strategies (5 or 15)
+BT4_REV_STOP_BUFFER = 0.0 # strategy B: extra points beyond the extreme of the outside excursion for the stop loss
