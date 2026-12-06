@@ -21,13 +21,90 @@ Run: SCAN_MODE=backtest2 (see the 3-line hook in main.py / scan.yml).
 """
 import datetime as dt
 import io
+import time
 
 import numpy as np
 import pandas as pd
 import requests
 
 import config
-import backtest as B   # reuse fetch_1min / _stats / send
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+# ---- helpers (copied from backtest.py so this file works on its own) ----
+def fetch_1min(M, key, months):
+    """Last `months` months of 1-minute candles (pre-today) as a DataFrame, oldest first."""
+    headers = {"Authorization": f"Bearer {config.UPSTOX_ACCESS_TOKEN}", "Accept": "application/json"}
+    end = M._now_ist().date() - dt.timedelta(days=1)
+    stop = end - dt.timedelta(days=int(months * 30.5))
+    rows = []
+    while end > stop:
+        frm = max(stop, end - dt.timedelta(days=27))
+        M._hist_fetch_limiter.wait()
+        url = M.UPSTOX_HISTORICAL_1MIN_URL.format(instrument_key=key, to_date=end.isoformat(), from_date=frm.isoformat())
+        try:
+            resp = M._get_with_retry(url, headers=headers, timeout=40)
+            resp.raise_for_status()
+            rows += resp.json().get("data", {}).get("candles", []) or []
+        except Exception as e:
+            print(f"backtest: chunk {frm}..{end} failed: {e}", flush=True)
+        end = frm - dt.timedelta(days=1)
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows, columns=["timestamp", "open", "high", "low", "close", "volume", "oi"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    df = df.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    return df[["timestamp", "open", "high", "low", "close", "volume"]]
+
+
+def _stats(pnls):
+    n = len(pnls)
+    if not n:
+        return {"n": 0, "win": 0.0, "total": 0.0, "avg": 0.0, "pf": 0.0, "dd": 0.0, "best": 0.0, "worst": 0.0}
+    wins = [p for p in pnls if p > 0]
+    loss = [-p for p in pnls if p <= 0]
+    eq, peak, dd = 0.0, 0.0, 0.0
+    for p in pnls:
+        eq += p
+        peak = max(peak, eq)
+        dd = max(dd, peak - eq)
+    return {"n": n, "win": len(wins) / n * 100.0, "total": sum(pnls), "avg": sum(pnls) / n,
+            "pf": (sum(wins) / sum(loss)) if sum(loss) > 0 else float("inf"), "dd": dd, "best": max(pnls), "worst": min(pnls)}
+
+
+def send(trades, text):
+    tok, chat = getattr(config, "TELEGRAM_BOT_TOKEN", None), getattr(config, "TELEGRAM_CHAT_ID", None)
+    if not tok or not chat:
+        return
+    try:
+        body = "<pre>" + text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
+        parts, cur = [], ""
+        for ln in body.split("\n"):
+            if len(cur) + len(ln) > 3500:
+                parts.append(cur + "</pre>")
+                cur = "<pre>"
+            cur += ln + "\n"
+        parts.append(cur if cur.rstrip().endswith("</pre>") else cur + "</pre>")
+        for p in parts:
+            requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                          data={"chat_id": chat, "text": p, "parse_mode": "HTML"}, timeout=20)
+        if trades:
+            buf = io.StringIO()
+            pd.DataFrame(trades).to_csv(buf, index=False)
+            requests.post(f"https://api.telegram.org/bot{tok}/sendDocument", data={"chat_id": chat, "caption": "backtest trades"},
+                          files={"document": ("backtest_trades.csv", buf.getvalue().encode("utf-8"))}, timeout=40)
+    except Exception as e:
+        print(f"backtest: telegram send failed: {e}", flush=True)
+
+
+
+class B:   # namespace so the rest of the file reads B.fetch_1min / B._stats / B.send
+    pass
+
+
+B.fetch_1min, B._stats, B.send = fetch_1min, _stats, send
+
 
 
 def _cfg(name, default):
@@ -162,7 +239,6 @@ def analyse(M, name, df1, lot):
 
 def run(M):
     import instruments
-    import time
     months = int(_cfg("BACKTEST_MONTHS", 6))
     keys = instruments.resolve_indices(config.INDICES)
     names = list(_cfg("BACKTEST_INDICES", ["NIFTY 50", "SENSEX"]))
