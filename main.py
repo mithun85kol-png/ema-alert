@@ -5689,6 +5689,128 @@ def _bb_closed_outside(d, j, bull):
         return False
 
 
+def _consol_info(d, i, close, bull):
+    """INFORMATION only (2026-12-05): was the price consolidating before the alert candle i, and did this candle break out of it?
+    Box = highest high / lowest low of the BB_CONSOL_LOOKBACK candles BEFORE candle i. Tight = box range <= BB_CONSOL_ATR_MULT x ATR
+    (ATR = simple mean of the true range of the last BB_CONSOL_ATR_PERIOD candles before candle i), so every stock / commodity is
+    judged by its own normal candle size. Returns a dict or None (not enough candles)."""
+    try:
+        n = int(getattr(config, "BB_CONSOL_LOOKBACK", 12))
+        ap = int(getattr(config, "BB_CONSOL_ATR_PERIOD", 14))
+        if i < n + 1 or i >= len(d):
+            return None
+        w = d.iloc[i - n:i]
+        hi, lo = float(w["high"].max()), float(w["low"].min())
+        prev = d.iloc[max(0, i - ap - 1):i]
+        pc = prev["close"].shift(1)
+        tr = pd.concat([prev["high"] - prev["low"], (prev["high"] - pc).abs(), (prev["low"] - pc).abs()], axis=1).max(axis=1).dropna()
+        atr = float(tr.tail(ap).mean()) if len(tr) else 0.0
+        if atr <= 0:
+            return None
+        ratio = (hi - lo) / atr
+        mult = float(getattr(config, "BB_CONSOL_ATR_MULT", 3.0))
+        broke = (close > hi) if bull else (close < lo)
+        return {"ok": ratio <= mult, "ratio": ratio, "hi": hi, "lo": lo, "n": n, "mult": mult, "broke": bool(broke), "atr": atr}
+    except Exception:
+        return None
+
+
+def _sr_zones(d, i, close, bull):
+    """INFORMATION only (2026-12-05): support / resistance levels of the last BB_ZONE_DAYS trading days, before alert candle i.
+    Two methods are joined: (1) TIME zones - closes binned BB_ZONE_BIN_ATR x ATR(14) wide; a bin where price spent >=
+    BB_ZONE_MIN_CANDLES candles on >= BB_ZONE_MIN_DAYS days is a zone; (2) SWING (rejection) levels - swing highs / lows (the extreme of
+    BB_ZONE_PIVOT_BARS candles on each side) are clustered within BB_ZONE_PIVOT_ATR x ATR; >= BB_ZONE_MIN_TOUCHES swing points = a level.
+    Overlapping levels merge. A level below the price = support, above = resistance.
+    Returns {zones, broke, inside, res, sup, days} (each zone [low, high, touches]) or None (not enough history).
+    broke = the level this candle just closed beyond."""
+    try:
+        days = int(getattr(config, "BB_ZONE_DAYS", 20))
+        w_atr = float(getattr(config, "BB_ZONE_BIN_ATR", 2.0))
+        min_c = int(getattr(config, "BB_ZONE_MIN_CANDLES", 20))
+        min_d = int(getattr(config, "BB_ZONE_MIN_DAYS", 3))
+        kb = int(getattr(config, "BB_ZONE_PIVOT_BARS", 6))
+        p_atr = float(getattr(config, "BB_ZONE_PIVOT_ATR", 1.5))
+        min_t = int(getattr(config, "BB_ZONE_MIN_TOUCHES", 2))
+        if i < 60 or i >= len(d):
+            return None
+        past = d.iloc[:i]
+        dates = past["timestamp"].astype(str).str[:10]
+        keep = sorted(dates.unique())[-days:]
+        sel = past[dates.isin(keep)]
+        if len(sel) < 60:
+            return None
+        pr = past.tail(15)
+        pc = pr["close"].shift(1)
+        tr = pd.concat([pr["high"] - pr["low"], (pr["high"] - pc).abs(), (pr["low"] - pc).abs()], axis=1).max(axis=1).dropna()
+        atr = float(tr.mean()) if len(tr) else 0.0
+        if atr <= 0:
+            return None
+        zones = []   # [low, high, touches]
+        # (1) time zones
+        bw = atr * w_atr
+        cl = sel["close"].astype(float)
+        lo0 = float(cl.min())
+        grp = pd.DataFrame({"b": ((cl - lo0) / bw).astype(int), "c": cl, "d": dates[sel.index]})
+        g = grp.groupby("b").agg(n=("c", "size"), nd=("d", "nunique"), lo=("c", "min"), hi=("c", "max"))
+        g = g[(g["n"] >= min_c) & (g["nd"] >= min_d)].sort_index()
+        tz, pb = [], None
+        for b, row in g.iterrows():
+            if tz and pb is not None and b - pb <= 1:
+                tz[-1][0] = min(tz[-1][0], float(row["lo"]))
+                tz[-1][1] = max(tz[-1][1], float(row["hi"]))
+            else:
+                tz.append([float(row["lo"]), float(row["hi"]), 0])
+            pb = b
+        zones += tz
+        # (2) swing (rejection) levels
+        hi_a, lo_a = sel["high"].astype(float).to_numpy(), sel["low"].astype(float).to_numpy()
+        n = len(hi_a)
+        pts = []
+        for j in range(kb, n - kb):
+            if hi_a[j] >= hi_a[j - kb:j + kb + 1].max():
+                pts.append(float(hi_a[j]))
+            if lo_a[j] <= lo_a[j - kb:j + kb + 1].min():
+                pts.append(float(lo_a[j]))
+        pts.sort()
+        piv, cluster = [], []
+        for p in pts + [None]:
+            if p is not None and (not cluster or p - cluster[0] <= atr * p_atr):   # a level is at most p_atr x ATR wide
+                cluster.append(p)
+                continue
+            if len(cluster) >= min_t:
+                pad = atr * 0.25
+                piv.append([cluster[0] - pad, cluster[-1] + pad, len(cluster)])
+            cluster = [p] if p is not None else []
+        piv = sorted(piv, key=lambda z: -z[2])[:int(getattr(config, "BB_ZONE_MAX_SWING_LEVELS", 6))]   # only the most-touched swing levels
+        zones += piv
+        # merge only levels that really overlap
+        zones.sort(key=lambda z: z[0])
+        merged = []
+        for z in zones:
+            if merged and z[0] <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], z[1])
+                merged[-1][2] += z[2]
+            else:
+                merged.append(list(z))
+        zones = merged
+        pcl = float(d.iloc[i - 1]["close"])
+        broke = inside = None
+        for z in zones:
+            if bull and pcl <= z[1] < close and (broke is None or z[1] > broke[1]):
+                broke = z
+            if (not bull) and pcl >= z[0] > close and (broke is None or z[0] < broke[0]):
+                broke = z
+            if z[0] <= close <= z[1]:
+                inside = z
+        above = [z for z in zones if z[0] > close]
+        below = [z for z in zones if z[1] < close]
+        return {"zones": zones, "broke": broke, "inside": inside,
+                "res": (min(above, key=lambda z: z[0]) if above else None),
+                "sup": (max(below, key=lambda z: z[1]) if below else None), "days": len(keep)}
+    except Exception:
+        return None
+
+
 def _rsi_th(rule):
     """RSI thresholds (upper, lower): per-rule rsi_hi/rsi_lo override, else global BB_RSI_UPPER/LOWER."""
     rule = rule or {}
@@ -5736,6 +5858,9 @@ def _bb_rule_eval(d, i, bull, rule):
                 cross_ago, cross_time = i - j, str(d.iloc[j]["timestamp"])
                 break
         macd_ok = side_ok
+        if rule.get("macd_cross"):
+            # 2026-12-04: MACD must have really CROSSED its signal line on the alert candle or within BB_MACD_CROSS_LOOKBACK-1 candles before it
+            macd_ok = bool(side_ok and cross_ago is not None and cross_ago < max(1, int(getattr(config, "BB_MACD_CROSS_LOOKBACK", 3))))
         vol, pvol = float(r["volume"] or 0), float(p["volume"] or 0)
         vol_ratio, vol_ok = None, True
         if vol > 0 and pvol > 0:
@@ -5780,7 +5905,7 @@ def _bb_signal(d, i, bull, rule, name=""):
             if rule.get("rsi_must") and not cur["rsi_ok"]:
                 why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {_rsi_th(rule)[0] if bull else _rsi_th(rule)[1]:g})")
             if rule.get("macd_must") and not cur["macd_ok"]:
-                why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'})")
+                why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'}" + (f", cross within {int(getattr(config, 'BB_MACD_CROSS_LOOKBACK', 3))} candles; last cross {cur.get('macd_cross_ago')} ago)" if rule.get("macd_cross") else ")"))
             if not cur.get("move_ok", True):
                 why.append(f"candle move {cur['move_pct']:.2f}% (max {float(getattr(config, 'BB_MAX_CANDLE_MOVE_PCT', 0)):g}%)")
             if rule.get("vol_must") and not cur["vol_ok"]:
@@ -6304,6 +6429,10 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                         "bb_up": float(r["bb_up"]), "bb_lo": float(r["bb_lo"]),
                         "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": five_min}
                 base["vwap"] = _vwap_at(df15, r["timestamp"])
+                if (not is_index) and getattr(config, "BB_CONSOL_INFO", True):
+                    base["consol"] = _consol_info(d, int(r.name), close, bull)   # information only: stock + commodity
+                if (not is_index) and outside and getattr(config, "BB_ZONE_INFO", True):
+                    base["sr"] = _sr_zones(d, int(r.name), close, bull)   # information only: stock + commodity
                 if not is_index and not is_comm:
                     base["orb"] = _orb_info(df15, r["timestamp"], close)
                     base["lot"] = _lot_size(symbol)
@@ -6612,11 +6741,19 @@ def send_bb_summary(hits, now_ist, kind):
         except Exception as e:
             print(f"BB summary send failed: {e}", flush=True)
         return
+    # 2026-12-04: break alerts and reversal alerts go as separate messages, each with its own header (BB ALERT / BB REVERSAL)
+    _rev_hits = [h for h in hits if h.get("mode") == "reversal"]
+    _brk_hits = [h for h in hits if h.get("mode") != "reversal"]
+    if _rev_hits and _brk_hits:
+        send_bb_summary(_brk_hits, now_ist, kind)
+        send_bb_summary(_rev_hits, now_ist, kind)
+        return
+    _is_rev = bool(_rev_hits)
     nb = sum(1 for h in hits if h["direction"] == "BULLISH")
     ns = len(hits) - nb
     ct0 = max(str(h["candle_time"]) for h in hits)[11:16]
     cnt = " \u00b7 ".join(x for x in ((f"\U0001F7E2 {nb} bullish" if nb else ""), (f"\U0001F534 {ns} bearish" if ns else "")) if x)
-    header = f"\U0001F4C8 <b>BB ALERTS</b> (last candle {ct0})\n{cnt}   <i>{_html.escape(BUILD_TAG_SHORT())}</i>"
+    header = (f"\U0001F504 <b>BB REVERSAL</b> (last candle {ct0})" if _is_rev else f"\U0001F4C8 <b>BB ALERT</b> (last candle {ct0})") + f"\n{cnt}   <i>{_html.escape(BUILD_TAG_SHORT())}</i>"
     items = []
     for h in sorted(hits, key=lambda h: (h["direction"] != "BULLISH", h["symbol"])):
         try:
@@ -6648,6 +6785,27 @@ def send_bb_summary(hits, now_ist, kind):
                 _vok = (h["close"] > _vw) if bull else (h["close"] < _vw)
                 top += (f"\n{mk(_vok)} VWAP{' (must)' if getattr(config, 'VWAP_MUST', False) else ''} {_vw:.2f} " + (("support korche" if bull else "resistance korche") if _vok else ("support nei" if bull else "resistance nei"))
                         + f" (close {'upore' if h['close'] > _vw else 'niche'})")
+            _ci = h.get("consol")
+            if _ci:   # consolidation break (information only): tight box in the candles before, and did this candle break out of it?
+                _both = _ci["ok"] and _ci["broke"]
+                _bx = f"{_ci['lo']:g}\u2013{_ci['hi']:g}"
+                _st = ("tight box (" if _ci["ok"] else "tight box noy (") + f"range {_ci['ratio']:.1f}x ATR, limit {_ci['mult']:g}x)"
+                _bk = (("box er upore close" if bull else "box er niche close") if _ci["broke"] else "box er bhitore / break hoyni")
+                top += f"\n{mk(_both)} Consolidation (info): ager {_ci['n']} candle {_bx} \u00b7 {_st} \u00b7 {_bk}"
+            _srline = ""
+            _sr = h.get("sr")
+            if _sr:   # support / resistance levels of the last ~20 days (information only) - ONE short line
+                def _zt(z):
+                    return f"{z[0]:g}" if (z[1] - z[0]) / max(abs(z[0]), 1e-9) < 0.0002 else f"{z[0]:g}\u2013{z[1]:g}"
+                if _sr["broke"]:
+                    _s1 = f"{mk(True)} S/R {_zt(_sr['broke'])} bhenge {'upore' if bull else 'niche'}"
+                elif _sr["inside"]:
+                    _s1 = f"{mk(False)} S/R {_zt(_sr['inside'])} er bhitore"
+                else:
+                    _s1 = "\u2796 S/R"
+                _s2 = f"S {_zt(_sr['sup']) if _sr.get('sup') else 'nei'} \u00b7 R {_zt(_sr['res']) if _sr.get('res') else 'nei'}"
+                _srline = f"{_s1} \u00b7 {_s2}"
+                top += f"\n{_srline}"
             if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
                 try:   # option chain support tick on TOP (chain data is cached, so the tap block below reuses it)
                     get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False)
@@ -6713,6 +6871,7 @@ def send_bb_summary(hits, now_ist, kind):
             if h.get("month_pct") is not None:
                 body.append(f"\U0001F4C5 1 mash: {h['month_pct']:+.1f}% ({h.get('month_days')} din)")
             _opt = ""
+            _evl = ""
             if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
                 _opt = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False) or ""
                 if _opt:
@@ -6721,7 +6880,66 @@ def send_bb_summary(hits, now_ist, kind):
                 ev = get_corp_event_text(h["symbol"], now_ist.date())
                 if ev:
                     body.append(ev)
+                    _evl = ev
             _it = f"{top}\n<blockquote expandable>" + "\n".join(body) + "</blockquote>"
+            if getattr(config, "BB_MSG_COMPACT", True):   # 2026-12-05: SHORT message (4 lines on top, 3-4 lines inside the tap)
+                try:
+                    _first = top.split("\n")[0]
+                    _rv = [x for x in top.split("\n") if "REVERSAL" in x]
+                    _l2 = f"{h['close']:g}{mv} \u00b7 RSI {h['rsi']:.1f} \u00b7 {h.get('tf', f'{_bb_tf_min()}-min').replace('-min', 'm')}"
+                    _ck = []
+                    _ob2, _vw2, _c2 = h.get("orb"), h.get("vwap"), h.get("consol")
+                    if _ob2:
+                        _ck.append(f"{mk((h['close'] > _ob2['hi']) if bull else (h['close'] < _ob2['lo']))}ORB")
+                    if _vw2:
+                        _ck.append(f"{mk((h['close'] > _vw2) if bull else (h['close'] < _vw2))}VWAP")
+                    if _c2:
+                        _ck.append(f"{mk(bool(_c2['ok'] and _c2['broke']))}Box")
+                    if h.get("mode") != "reversal":
+                        if h.get("any3"):
+                            _a3 = h["any3"]
+                            _ck.append(f"1/3: M{mk(_a3[0])} R{mk(_a3[1])} V{mk(_a3[2])}")
+                        else:
+                            _ck.append(f"{mk(h.get('macd_ok'))}MACD")
+                            if h.get("vol_ratio") is not None:
+                                _ck.append(f"{mk(h.get('vol_ok'))}Vol")
+                        if h.get("wick_pct") is not None:
+                            _ck.append(f"{mk(h.get('wick_ok'))}Wick")
+                    _top2 = "\n".join([_first] + _rv + [_l2] + ([" ".join(_ck)] if _ck else []) + ([_srline] if _srline else []))
+                    _tb = []
+                    _std2 = float(h.get("bb_std", getattr(config, "BB_STD", 1.2))) if h.get("mode") == "reversal" else float(getattr(config, "BB_STD", 1.2))
+                    _t1 = f"{str(h['candle_time'])[11:16]} \u00b7 BB({_std2:g})" + (" reversal" if h.get("mode") == "reversal" else (f" {h['outside_pct']:.0f}% bahire" if h.get("outside_pct") is not None else ""))
+                    if h.get("move_pct") is not None:
+                        _t1 += f" \u00b7 move {h['move_pct']:.2f}%"
+                    _tb.append(_t1)
+                    _p2 = []
+                    if h.get("mode") != "reversal":
+                        _ca2 = h.get("macd_cross_ago")
+                        _p2.append("MACD cross " + ("ei candle e" if _ca2 == 0 else f"{_ca2} candle age") if _ca2 is not None else "MACD side")
+                        if h.get("vol_ratio") is not None:
+                            _p2.append(f"Vol {h['vol_ratio']:.1f}x")
+                        if h.get("wick_pct") is not None:
+                            _p2.append(f"wick {h['wick_pct']:.0f}%")
+                    if _p2:
+                        _tb.append(" \u00b7 ".join(_p2))
+                    if h.get("ohlc"):
+                        _o2, _h2, _l2b, _c2b = h["ohlc"]
+                        _tb.append(f"O {_o2:g} H {_h2:g} L {_l2b:g} C {_c2b:g}")
+                    _p4 = []
+                    if _dm:
+                        if _dm.get("daily") is not None:
+                            _p4.append(f"Daily RSI {_dm['daily']:.1f}")
+                        if _dm.get("monthly") is not None:
+                            _p4.append(f"Monthly {_dm['monthly']:.1f}")
+                    if h.get("month_pct") is not None:
+                        _p4.append(f"1 mash {h['month_pct']:+.1f}%")
+                    if _p4:
+                        _tb.append(" \u00b7 ".join(_p4))
+                    if _evl:
+                        _tb.append(_evl)
+                    _it = f"{_top2}\n<blockquote expandable>" + "\n".join(_tb) + "</blockquote>"
+                except Exception as _e:
+                    print(f"BB compact message failed for {h.get('symbol')}: {_e}", flush=True)
             if _opt:   # option chain in its OWN tap
                 _it += "\n\U0001F3AF <b>Option chain</b> (tap)\n<blockquote expandable>" + _opt + "</blockquote>"
             items.append(_it)

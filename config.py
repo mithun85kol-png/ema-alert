@@ -1398,7 +1398,7 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 15, "outside_min": 25, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": True, "same_color": False},   # 90 chosen F&O stocks, 15-min
     "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # commodity + index, 15-min
     "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
@@ -1530,3 +1530,36 @@ BB2_REVERSAL_STOCKS = False
 
 # 2026-12-04 (later): stock reversal OFF (BB2_REVERSAL_STOCKS = False). Commodity 5-min reversal OFF (COMM5_INSIDE_ENABLED = False,
 # and BB2 reversal is 15-min only). Reversal now runs ONLY for index + commodity on the 15-min candle.
+
+# 2026-12-04 (stock alert tighter): stock_15 rule = candle >= 40% outside the band, RSI 65/35, MACD must have CROSSED its signal line
+# (on the alert candle or within BB_MACD_CROSS_LOOKBACK-1 candles before it, and still on that side), signal-side wick <= 20%, VWAP must
+# support (VWAP_MUST = True, unchanged). Volume > previous candle and ORB stay MUST as before. Index/commodity rules untouched.
+
+# 2026-12-05: consolidation break = INFORMATION only on the BB alert (stock + commodity; index not included). Box = high/low of the
+# BB_CONSOL_LOOKBACK candles before the alert candle; "tight" when the box range <= BB_CONSOL_ATR_MULT x ATR(BB_CONSOL_ATR_PERIOD),
+# so each stock / commodity is judged by its own normal candle size. It never blocks an alert; the message shows tick / cross.
+BB_CONSOL_INFO = True
+BB_CONSOL_LOOKBACK = 12
+BB_CONSOL_ATR_PERIOD = 14
+BB_CONSOL_ATR_MULT = 3.0
+
+# 2026-12-05: support / resistance ZONES of the last ~20 trading days = INFORMATION only on the BB alert (stock + commodity; index not
+# included). Closes are binned BB_ZONE_BIN_ATR x ATR(14) wide; a bin where price spent >= BB_ZONE_MIN_CANDLES candles on >=
+# BB_ZONE_MIN_DAYS different days is a zone (neighbouring bins merge). Never blocks an alert. Needs ~20 days of 15-min history
+# (HISTORICAL_1MIN_LOOKBACK_DAYS = 28 calendar days gives about that).
+BB_ZONE_INFO = True
+BB_ZONE_DAYS = 20
+BB_ZONE_BIN_ATR = 2.0
+BB_ZONE_MIN_CANDLES = 20
+BB_ZONE_MIN_DAYS = 3
+
+# 2026-12-05 (S/R levels, best version): swing (rejection) levels are joined with the time zones above. A swing high / low = the extreme
+# of BB_ZONE_PIVOT_BARS candles on each side; swing points within BB_ZONE_PIVOT_ATR x ATR of each other form one level when there are
+# at least BB_ZONE_MIN_TOUCHES of them. Still INFORMATION only. "(N touch)" in the message = number of swing points in that level.
+BB_ZONE_PIVOT_BARS = 10
+BB_ZONE_PIVOT_ATR = 1.5
+BB_ZONE_MIN_TOUCHES = 3
+BB_ZONE_MAX_SWING_LEVELS = 6   # keep only the 6 most-touched swing levels (plus the time zones)
+
+# 2026-12-05: SHORT BB message (header + price/RSI line + one tick line + one S/R line on top, 3-4 lines inside the tap). False = old long message.
+BB_MSG_COMPACT = False
