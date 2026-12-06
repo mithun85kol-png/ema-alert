@@ -270,6 +270,10 @@ def analyse(M, name, df1, lot):
 
 
 def run(M):
+    if bool(_cfg("MBB_ONLY", False)):                 # MACD + Bollinger backtest instead (backtest_macd_bb.py)
+        import backtest_macd_bb
+        backtest_macd_bb.run(M)
+        return
     if bool(_cfg("BT5_CROSS_ONLY", False)):          # 15-min EMA/MACD 9/20 cross + VWAP + RSI backtest instead (backtest_cross.py)
         import backtest_cross
         backtest_cross.run(M)
