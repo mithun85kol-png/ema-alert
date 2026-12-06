@@ -1583,5 +1583,5 @@ BT3_ONE_CALL_ONE_PUT = True     # per index per day at most ONE call and ONE put
 BT3_RULE = "comm_idx_15"        # which config.BB_RULES entry decides the BB candle (same index rule as before, now on 5-min candles). Alternative: "comm_idx_5"
 
 # ---------- Backtest 4: strategy A (breakout) vs B (BB reversal) in one run (backtest_combo.py, SCAN_MODE=backtest4) ----------
-BT4_TF = 5                # candle length in minutes for the BB candles of BOTH strategies (5 or 15)
+BT4_TF = 15               # candle length in minutes for the BB candles of BOTH strategies (5 or 15) - now 15-min
 BT4_REV_STOP_BUFFER = 0.0 # strategy B: extra points beyond the extreme of the outside excursion for the stop loss
