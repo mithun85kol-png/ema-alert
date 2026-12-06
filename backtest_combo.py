@@ -270,6 +270,10 @@ def analyse(M, name, df1, lot):
 
 
 def run(M):
+    if bool(_cfg("BT5_CROSS_ONLY", False)):          # 15-min EMA/MACD 9/20 cross + VWAP + RSI backtest instead (backtest_cross.py)
+        import backtest_cross
+        backtest_cross.run(M)
+        return
     import instruments
     months = int(_cfg("BACKTEST_MONTHS", 6))
     keys = instruments.resolve_indices(config.INDICES)

@@ -1590,3 +1590,11 @@ BT4_STRESS = True         # cost-stress + walk-forward report for strategy A
 BT2_EXIT_DELAY = "none"   # A: after a 5-min candle closes back inside the band: "none" = exit at that close, "next_open", "next_close" = next 5-min close, "next_15m_close" = close of the NEXT 15-min candle (stop stays active)
 BT4_B_HOLD = "one"        # strategy B: "one" = enter at the next candle OPEN, exit at the CLOSE of that same candle; "target" = old rule (SL / opposite band / EOD)
 BT4_B_USE_SL = True       # B one-candle: keep the stop (beyond the excursion extreme) inside the candle. False = no stop at all
+
+# ---------- Backtest 5: 15-min EMA/MACD 9/20 cross + VWAP + RSI50 (backtest_cross.py, run with SCAN_MODE=backtest4) ----------
+BT5_CROSS_ONLY = True      # True = backtest4 runs THIS backtest (cross + VWAP + RSI) instead of A/B. False = the old A/B backtest
+BT5_TF = 15                # candle length in minutes
+BT5_FAST = 9
+BT5_SLOW = 20
+BT5_RSI_LEVEL = 50         # BUY needs RSI above, SELL needs RSI below
+BT5_EXIT_AT = "next_open"  # exit at the NEXT opposite cross: "next_open" = open of the candle after the cross candle (realistic), "close" = close of the cross candle
