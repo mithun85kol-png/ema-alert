@@ -13,6 +13,10 @@ BULLISH (BUY)
 BEARISH (SELL) is the exact mirror (close below the lower band; entry on a 5-min close below the BB candle's close;
   stop = BB candle HIGH; exit when a 5-min candle closes back above the lower band).
 
+EXPIRY-ONLY (BT2_EXPIRY_ONLY = True, default): trades are taken only on the index's weekly expiry day - Nifty 50 = Tuesday, Sensex = Thursday
+(BT2_EXPIRY_WEEKDAY, Mon=0). If that day is a market holiday the expiry is the previous trading day (worked out from the downloaded data).
+Set BT2_EXPIRY_ONLY = False to test every day.
+
 If stop and band are both hit inside one 5-min candle, the STOP is assumed first (conservative).
 One position at a time per index. Same-direction signals need a 15-min close back inside the band first (re-arm), like the live bot.
 P&L (Rs) = points x BACKTEST_DELTA x lot - BACKTEST_COST_PER_TRADE (ATM option proxy; premium/theta/spread NOT modelled).
@@ -111,8 +115,9 @@ def _cfg(name, default):
     return getattr(config, name, default)
 
 
-def find_trades(d15, d5, name, signal_fn, lot):
-    """Pure function (no network): d15 = indicator frame from main._bb_eval (needs timestamp/open/high/low/close/bb_up/bb_lo),
+def find_trades(d15, d5, name, signal_fn, lot, only_days=None):
+    """only_days = set of dates on which trades are allowed (None = every day).
+    Pure function (no network): d15 = indicator frame from main._bb_eval (needs timestamp/open/high/low/close/bb_up/bb_lo),
     d5 = 5-min candles. signal_fn(i, bull) -> truthy when 15-min candle i is a valid BB candle. Returns list of trade dicts."""
     window = int(_cfg("BT2_ENTRY_WINDOW_CANDLES", 3))
     exit_mode = str(_cfg("BT2_EXIT_MODE", "close")).lower()
@@ -147,6 +152,8 @@ def find_trades(d15, d5, name, signal_fn, lot):
                 armed[bull] = True
         close_ts = t15.iloc[i] + pd.Timedelta(minutes=15)
         if close_ts.time() < first_alert:
+            continue
+        if only_days is not None and t15.iloc[i].date() not in only_days:
             continue
         for bull in (True, False):
             if not bull and not bearish_on:
@@ -225,6 +232,23 @@ def find_trades(d15, d5, name, signal_fn, lot):
     return trades
 
 
+def expiry_days(trading_days, weekday):
+    """Weekly expiry dates inside trading_days: the given weekday (Mon=0) of each week, or - if that day is not a trading day
+    (holiday) - the previous trading day of the same week. A week with no earlier trading day is skipped."""
+    tds = sorted(set(trading_days))
+    have = set(tds)
+    out = set()
+    for mon in sorted({d - dt.timedelta(days=d.weekday()) for d in tds}):
+        target = mon + dt.timedelta(days=weekday)
+        if target in have:
+            out.add(target)
+        else:
+            prev = [d for d in tds if mon <= d < target]
+            if prev and target <= tds[-1]:
+                out.add(prev[-1])
+    return out
+
+
 def analyse(M, name, df1, lot):
     t = pd.to_datetime(df1["timestamp"])
     df1 = df1[(t.dt.time >= dt.time(9, 15)) & (t.dt.time < dt.time(15, 30))]
@@ -234,7 +258,16 @@ def analyse(M, name, df1, lot):
         return []
     d5 = d5.reset_index() if "timestamp" not in d5.columns else d5.reset_index(drop=True)
     rule = (config.BB_RULES or {}).get("comm_idx_15", {})
-    return find_trades(d15, d5, name, lambda i, bull: M._bb_signal(d15, i, bull, rule, name), lot)
+    only = None
+    if _cfg("BT2_EXPIRY_ONLY", True):
+        wd = _cfg("BT2_EXPIRY_WEEKDAY", {"NIFTY 50": 1, "SENSEX": 3}).get(name)
+        if wd is None:
+            return []
+        only = expiry_days(pd.to_datetime(df1["timestamp"]).dt.date.unique(), wd)
+        print(f"{name}: {len(only)} expiry day", flush=True)
+        analyse.last_expiry_days = getattr(analyse, "last_expiry_days", {})
+        analyse.last_expiry_days[name] = len(only)
+    return find_trades(d15, d5, name, lambda i, bull: M._bb_signal(d15, i, bull, rule, name), lot, only)
 
 
 def run(M):
@@ -257,7 +290,8 @@ def run(M):
         days = pd.to_datetime(df1["timestamp"]).dt.date.nunique()
         tr = analyse(M, nm, df1, int(lots.get(nm, 1)))
         all_trades += tr
-        notes.append(f"{nm}: {days} trading day data, {len(tr)} trade ({time.time() - t0:.0f}s)")
+        ex = getattr(analyse, "last_expiry_days", {}).get(nm)
+        notes.append(f"{nm}: {days} trading day data" + (f", {ex} expiry day" if ex is not None else "") + f", {len(tr)} trade ({time.time() - t0:.0f}s)")
         print(notes[-1], flush=True)
     text = build_report(all_trades, notes, months)
     print(text, flush=True)
@@ -266,7 +300,7 @@ def run(M):
 
 def build_report(trades, notes, months):
     delta = float(_cfg("BACKTEST_DELTA", 0.5))
-    lines = [f"BACKTEST 5m-BREAK (last ~{months} month) BB candle(15m, rule comm_idx_15) -> 5m close beyond BB close -> SL BB low/high -> exit at band "
+    lines = [f"BACKTEST 5m-BREAK {'EXPIRY DAYS ONLY (Nifty Tue / Sensex Thu, holiday = previous day)' if _cfg('BT2_EXPIRY_ONLY', True) else 'ALL DAYS'} (last ~{months} month) BB candle(15m, rule comm_idx_15) -> 5m close beyond BB close -> SL BB low/high -> exit at band "
              f"[{_cfg('BT2_EXIT_MODE', 'touch')}, entry window {_cfg('BT2_ENTRY_WINDOW_CANDLES', 3)} x 5m]",
              f"Rs proxy: points x delta {delta:g} x lot - Rs {_cfg('BACKTEST_COST_PER_TRADE', 60):g}/trade. SL-vs-band same candle = SL first.", ""]
     lines += notes

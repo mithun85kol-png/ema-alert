@@ -1575,3 +1575,5 @@ BACKTEST_COST_PER_TRADE = 60    # brokerage + charges + slippage guess, Rs per r
 # ---------- Backtest 2: 15-min BB candle + 5-min breakout entry (backtest_5m_break.py, SCAN_MODE=backtest2) ----------
 BT2_ENTRY_WINDOW_CANDLES = 3   # 5-min candles after the BB candle in which a close beyond the BB candle's close must happen
 BT2_EXIT_MODE = "close"        # "close" = exit when a 5-min candle CLOSES back inside the band; "touch" = as soon as it touches the band
+BT2_EXPIRY_ONLY = True                                   # True = trade only on the weekly expiry day of each index; False = every day
+BT2_EXPIRY_WEEKDAY = {"NIFTY 50": 1, "SENSEX": 3}        # Mon=0 ... Nifty weekly expiry = Tuesday, Sensex weekly expiry = Thursday (holiday -> previous trading day)
