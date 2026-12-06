@@ -1598,3 +1598,14 @@ BT5_FAST = 9
 BT5_SLOW = 20
 BT5_RSI_LEVEL = 50         # BUY needs RSI above, SELL needs RSI below
 BT5_EXIT_AT = "next_open"  # exit at the NEXT opposite cross: "next_open" = open of the candle after the cross candle (realistic), "close" = close of the cross candle
+
+
+# ---------- Backtest 6: MACD + Bollinger (backtest_macd_bb.py, run with SCAN_MODE=backtest4) ----------
+MBB_ONLY = True            # True = backtest4 runs the MACD + BB backtest (checked BEFORE BT5_CROSS_ONLY). False = old behaviour
+MBB_MACD = (9, 20, 9)      # fast, slow, signal (the MACD(9,20,9) that worked best in backtest 5)
+MBB_BB_PERIOD = 20
+MBB_BB_STD = 2.0
+MBB_W_LOOKBACK = 60        # candles used to rank the current BB width
+MBB_W_FLOOR_PCTL = 30      # "floor" regime: BB width must be above this percentile of the last MBB_W_LOOKBACK candles
+MBB_RELEASE_MULT = 1.15    # "release" regime: width must be this much above the recent squeeze minimum
+MBB_ATR_STOP = 1.5         # hard stop = entry -/+ this x ATR(14)
