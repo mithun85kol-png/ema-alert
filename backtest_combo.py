@@ -35,7 +35,7 @@ def _cfg(name, default):
     return getattr(config, name, default)
 
 
-def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
+def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True, opt=None):
     """Strategy B on the indicator frame d (needs timestamp/open/high/low/close/bb_up/bb_lo). Pure function, no network."""
     delta = float(_cfg("BACKTEST_DELTA", 0.5))
     cost = float(_cfg("BACKTEST_COST_PER_TRADE", 60))
@@ -43,6 +43,11 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
     first_alert = _cfg("BACKTEST_FIRST_ALERT", dt.time(9, 30))
     buf = float(_cfg("BT4_REV_STOP_BUFFER", 0.0))
     bearish_on = bool(_cfg("BB_BEARISH_ENABLED", True))
+    opt = opt or {}
+    tgt_mode = opt.get("target", "opp")          # "opp" = opposite band, "mid" = middle band (20 SMA)
+    rsi_ext = float(opt.get("rsi_ext", 0))       # >0: the outside excursion must have reached RSI >= this (SELL) / <= 100-this (BUY)
+    sl_mode = opt.get("sl", "exc")               # "exc" = beyond the whole excursion, "cand" = beyond the reversal candle only
+    rsi = d["rsi"].astype(float).to_numpy() if "rsi" in d.columns else np.full(len(d), np.nan)
 
     ts = pd.to_datetime(d["timestamp"]).reset_index(drop=True)
     day = np.array([x.date() for x in ts])
@@ -63,16 +68,26 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
             outside = c[i] > up[i] if sell else c[i] < dn[i]
             if outside:
                 st = state[side]
-                state[side] = (max(st, h[i]) if sell else min(st, l[i])) if st is not None else (h[i] if sell else l[i])
+                rx = rsi[i]
+                if st is None:
+                    state[side] = (h[i] if sell else l[i], rx)
+                else:
+                    pr = st[1]
+                    rr = pr if np.isnan(rx) else (rx if np.isnan(pr) else (max(pr, rx) if sell else min(pr, rx)))
+                    state[side] = ((max(st[0], h[i]) if sell else min(st[0], l[i])), rr)
                 continue
             st = state[side]
             if st is None:
                 continue
+            st, st_rsi = st
             state[side] = None                       # the first candle back inside ends this excursion, trade or not
             if (sell and not c[i] < o[i]) or ((not sell) and not c[i] > o[i]):
                 continue                             # wrong colour -> no reversal signal
             if sell and not bearish_on:
                 continue
+            if rsi_ext > 0:
+                if np.isnan(st_rsi) or (sell and st_rsi < rsi_ext) or ((not sell) and st_rsi > 100.0 - rsi_ext):
+                    continue
             if (ts.iloc[i] + pd.Timedelta(minutes=tf)).time() < first_alert:
                 continue
             if only_days is not None and day[i] not in only_days:
@@ -83,13 +98,15 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
             if ej >= n or day[ej] != day[i] or ej <= busy_until or ts.iloc[ej].time() > last_entry:
                 continue
             ext = max(st, h[i]) if sell else min(st, l[i])
+            if sl_mode == "cand":
+                ext = h[i] if sell else l[i]
             stop = ext + buf if sell else ext - buf
             entry = o[ej]
             sgn = -1.0 if sell else 1.0
             risk = (stop - entry) if sell else (entry - stop)
             if risk <= 0:
                 continue
-            tgt0 = dn[i] if sell else up[i]
+            tgt0 = ((up[i] + dn[i]) / 2.0) if tgt_mode == "mid" else (dn[i] if sell else up[i])
             if not np.isnan(tgt0) and ((sell and entry <= tgt0) or ((not sell) and entry >= tgt0)):
                 continue                             # price is already beyond the opposite band at entry - nothing left to target
             last_j = ej
@@ -97,7 +114,7 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
                 last_j += 1
             ex, ex_j, why = None, last_j, "EOD"
             for k in range(ej, last_j + 1):
-                tgt = dn[k - 1] if sell else up[k - 1]          # opposite band of the last CLOSED candle
+                tgt = ((up[k - 1] + dn[k - 1]) / 2.0) if tgt_mode == "mid" else (dn[k - 1] if sell else up[k - 1])   # target of the last CLOSED candle
                 if (sell and o[k] >= stop) or ((not sell) and o[k] <= stop):
                     ex, ex_j, why = o[k], k, "SL(gap)"
                     break
@@ -117,13 +134,48 @@ def find_reversal_trades(d, name, lot, only_days=None, tf=5, one_per_dir=True):
             busy_until = ex_j
             taken.add((day[i], side))
             trades.append({
-                "strategy": "B reversal", "index": name, "dir": "SELL(PE)" if sell else "BUY(CE)",
+                "strategy": "B reversal", "variant": opt.get("label", "base"), "index": name, "dir": "SELL(PE)" if sell else "BUY(CE)",
                 "bb_candle": str(ts.iloc[i])[:16], "entry_time": str(ts.iloc[ej])[:16],
                 "entry": round(float(entry), 2), "stop": round(float(stop), 2), "risk_pts": round(float(risk), 1),
                 "exit": round(float(ex), 2), "exit_time": str(ts.iloc[ex_j])[:16], "why": why,
                 "pts": round(float(pts), 1), "rs": round(float(pts * delta * lot - cost), 1),
             })
     return trades
+
+
+GRID = [
+    {"label": "base (opp band, SL excursion)"},
+    {"label": "mid target", "target": "mid"},
+    {"label": "RSI70 excursion", "rsi_ext": 70},
+    {"label": "mid + RSI70", "target": "mid", "rsi_ext": 70},
+    {"label": "mid + tight SL", "target": "mid", "sl": "cand"},
+    {"label": "mid + RSI70 + tight SL", "target": "mid", "rsi_ext": 70, "sl": "cand"},
+    {"label": "opp + RSI70 + tight SL", "rsi_ext": 70, "sl": "cand"},
+]
+
+
+def grid_report(all_grid):
+    """all_grid = {index: {label: trades}}. One compact table; H1/H2 = first / second half of the period (is it stable?)."""
+    lines = ["", "=========== B VARIANTS (same data, same costs) ===========",
+             "n=trades win%=win rate PF=profit factor DD=max drawdown Rs  H1/H2 = Rs in first / second half of the period  +mo = positive months",
+             "Nifty / Sensex = total Rs per index (a real edge should be + on BOTH)"]
+    labels = [g["label"] for g in GRID]
+    for lb in labels:
+        tr = [x for nm in all_grid for x in all_grid[nm].get(lb, [])]
+        if not tr:
+            lines.append(f"{lb[:26]:26s} 0 trade")
+            continue
+        df = pd.DataFrame(tr).sort_values("entry_time")
+        s = P._stats(df["rs"].tolist())
+        pf = "inf" if s["pf"] == float("inf") else f"{s['pf']:.2f}"
+        dates = sorted(df["entry_time"].str[:10].unique())
+        cut = dates[len(dates) // 2]
+        h1, h2 = df[df["entry_time"].str[:10] < cut]["rs"].sum(), df[df["entry_time"].str[:10] >= cut]["rs"].sum()
+        mo = df.assign(m=df["entry_time"].str[:7]).groupby("m")["rs"].sum()
+        per = " ".join(f"{nm[:3]} {df[df['index'] == nm]['rs'].sum():.0f}" for nm in sorted(df["index"].unique()))
+        lines.append(f"{lb[:26]:26s} n{s['n']:3d} win{s['win']:3.0f}% PF{pf:>5s} Rs{s['total']:6.0f} DD{s['dd']:6.0f} | H1 {h1:6.0f} H2 {h2:6.0f} | +mo {int((mo > 0).sum())}/{len(mo)} | {per}")
+    lines.append("READ: pick a variant only if PF > 1.3, H1 and H2 BOTH positive, both indices positive, most months positive. Otherwise it is noise.")
+    return lines
 
 
 def analyse(M, name, df1, lot):
@@ -151,6 +203,11 @@ def analyse(M, name, df1, lot):
     for x in a:
         x["strategy"] = "A breakout"
     b = find_reversal_trades(dbb, name, lot, only, tf=tf, one_per_dir=one)
+    if _cfg("BT4_GRID", False):
+        analyse.grid = getattr(analyse, "grid", {})
+        analyse.grid[name] = {}
+        for opt in GRID:
+            analyse.grid[name][opt["label"]] = find_reversal_trades(dbb, name, lot, only, tf=tf, one_per_dir=one, opt=opt)
     return a, b
 
 
@@ -179,6 +236,11 @@ def run(M):
                      + f", A {len(a)} trade, B {len(b)} trade ({time.time() - t0:.0f}s)")
         print(notes[-1], flush=True)
     text = build_report(all_trades, notes, months)
+    if _cfg("BT4_GRID", False) and getattr(analyse, "grid", None):
+        text += "\n" + "\n".join(grid_report(analyse.grid))
+        for nm, gd in analyse.grid.items():
+            for lb, tr in gd.items():
+                all_trades += [dict(x, index=nm) for x in tr if lb != GRID[0]["label"]]
     print(text, flush=True)
     P.send(all_trades, text)
 

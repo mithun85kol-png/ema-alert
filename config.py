@@ -1575,7 +1575,7 @@ BACKTEST_COST_PER_TRADE = 60    # brokerage + charges + slippage guess, Rs per r
 # ---------- Backtest 2: 15-min BB candle + 5-min breakout entry (backtest_5m_break.py, SCAN_MODE=backtest2) ----------
 BT2_ENTRY_WINDOW_CANDLES = 3   # 5-min candles after the BB candle in which a close beyond the BB candle's close must happen
 BT2_EXIT_MODE = "close"        # "close" = exit when a 5-min candle CLOSES back inside the band; "touch" = as soon as it touches the band
-BT2_EXPIRY_ONLY = True                                   # True = trade only on the weekly expiry day of each index; False = every day
+BT2_EXPIRY_ONLY = False                                  # True = trade only on the weekly expiry day of each index; False = every day
 BT2_EXPIRY_WEEKDAY = {"NIFTY 50": 1, "SENSEX": 3}        # Mon=0 ... Nifty weekly expiry = Tuesday, Sensex weekly expiry = Thursday (holiday -> previous trading day)
 
 # ---------- Backtest 3: 5-min BB candle + 5-min breakout, 1 call + 1 put per day (backtest_5m_bb.py, SCAN_MODE=backtest3) ----------
@@ -1585,3 +1585,4 @@ BT3_RULE = "comm_idx_15"        # which config.BB_RULES entry decides the BB can
 # ---------- Backtest 4: strategy A (breakout) vs B (BB reversal) in one run (backtest_combo.py, SCAN_MODE=backtest4) ----------
 BT4_TF = 15               # candle length in minutes for the BB candles of BOTH strategies (5 or 15) - now 15-min
 BT4_REV_STOP_BUFFER = 0.0 # strategy B: extra points beyond the extreme of the outside excursion for the stop loss
+BT4_GRID = True           # also run 7 variants of strategy B (target / RSI / stop) and print a comparison table
