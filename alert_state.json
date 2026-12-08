@@ -249,7 +249,8 @@
   ],
   "DMART::BB2REV:BEARISH": [
     "2026-12-04 09:30:00+05:30",
-    "2026-12-04 14:45:00+05:30"
+    "2026-12-04 14:45:00+05:30",
+    "2026-12-08 11:00:00+05:30"
   ],
   "AUBANK::MONTHLY:BEARISH": [
     "Oct 2026"
@@ -1417,7 +1418,8 @@
     "2026-08-25 13:45:00+05:30"
   ],
   "DIXON::BB_BREAK:BULLISH": [
-    "2026-11-23 09:15:00+05:30"
+    "2026-11-23 09:15:00+05:30",
+    "2026-12-08 12:15:00+05:30"
   ],
   "DIVISLAB::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-21 12:00:00+05:30",
@@ -2415,7 +2417,8 @@
   "ACUTAAS::BB2REV:BEARISH": [
     "2026-12-04 09:45:00+05:30",
     "2026-12-04 10:30:00+05:30",
-    "2026-12-04 11:00:00+05:30"
+    "2026-12-04 11:00:00+05:30",
+    "2026-12-08 10:45:00+05:30"
   ],
   "DOMS::ORB15_MOVE:BULLISH": [
     "2026-11-20"
@@ -3999,7 +4002,8 @@
   "BOSCHLTD::BB2REV:BEARISH": [
     "2026-12-04 09:30:00+05:30",
     "2026-12-04 10:45:00+05:30",
-    "2026-12-04 14:15:00+05:30"
+    "2026-12-04 14:15:00+05:30",
+    "2026-12-08 10:45:00+05:30"
   ],
   "HEROMOTOCO::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-25 13:30:00+05:30",
@@ -4123,7 +4127,10 @@
   ],
   "MAZDOCK::BB2REV:BEARISH": [
     "2026-12-04 10:00:00+05:30",
-    "2026-12-04 10:45:00+05:30"
+    "2026-12-04 10:45:00+05:30",
+    "2026-12-08 09:45:00+05:30",
+    "2026-12-08 11:00:00+05:30",
+    "2026-12-08 12:30:00+05:30"
   ],
   "GVT&D:BULLISH": [
     "2026-08-04 12:24:00+05:30",
@@ -4337,7 +4344,8 @@
     "2026-12-04 10:15:00+05:30",
     "2026-12-04 10:45:00+05:30",
     "2026-12-04 11:45:00+05:30",
-    "2026-12-04 15:15:00+05:30"
+    "2026-12-04 15:15:00+05:30",
+    "2026-12-08 11:45:00+05:30"
   ],
   "CARTRADE::TRENDLINE::BEARISH:BEARISH": [
     "2026-08-24 11:45:00+05:30",
@@ -4551,7 +4559,8 @@
   "GOLDM::BB2REV:BEARISH": [
     "2026-12-04 17:15:00+05:30",
     "2026-12-07 15:00:00+05:30",
-    "2026-12-07 20:45:00+05:30"
+    "2026-12-07 20:45:00+05:30",
+    "2026-12-08 09:30:00+05:30"
   ],
   "AEGISLOG::N500:BULLISH": [
     "2026-09-18 15:00:00+05:30",
@@ -4648,7 +4657,8 @@
     "2026-12-07 09:30:00+05:30",
     "2026-12-07 10:15:00+05:30",
     "2026-12-07 11:00:00+05:30",
-    "2026-12-07 12:30:00+05:30"
+    "2026-12-07 12:30:00+05:30",
+    "2026-12-08 14:00:00+05:30"
   ],
   "KIMS::BB_BREAK:BULLISH": [
     "2026-11-25 09:15:00+05:30"
@@ -4683,7 +4693,8 @@
     "2026-12-04 21:15:00+05:30",
     "2026-12-04 23:15:00+05:30",
     "2026-12-07 15:00:00+05:30",
-    "2026-12-07 19:30:00+05:30"
+    "2026-12-07 19:30:00+05:30",
+    "2026-12-08 10:45:00+05:30"
   ],
   "VOLTAS::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-21 11:00:00+05:30",
@@ -4777,7 +4788,8 @@
   ],
   "ASIANPAINT::BB2REV:BEARISH": [
     "2026-12-04 09:30:00+05:30",
-    "2026-12-04 11:30:00+05:30"
+    "2026-12-04 11:30:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "AJANTPHARM::SWEEP::BULLISH:BULLISH": [
     "2026-09-07 09:15:00+05:30"
@@ -5140,7 +5152,8 @@
     "2026-12-04 20:45:00+05:30",
     "2026-12-04 21:15:00+05:30",
     "2026-12-04 23:15:00+05:30",
-    "2026-12-07 15:00:00+05:30"
+    "2026-12-07 15:00:00+05:30",
+    "2026-12-08 10:45:00+05:30"
   ],
   "ABDL::TRENDLINE::BEARISH:BEARISH": [
     "2026-08-21 14:00:00+05:30",
@@ -5292,7 +5305,8 @@
     "2026-11-20 13:45:00+05:30"
   ],
   "LT::BB2REV:BEARISH": [
-    "2026-12-04 12:15:00+05:30"
+    "2026-12-04 12:15:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "TENNIND::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-21 12:15:00+05:30",
@@ -5857,7 +5871,9 @@
     "2026-12-03 10:30:00+05:30"
   ],
   "BSE::BB2REV:BEARISH": [
-    "2026-12-04 14:15:00+05:30"
+    "2026-12-04 14:15:00+05:30",
+    "2026-12-08 09:30:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "SARDAEN::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-21 10:30:00+05:30",
@@ -6450,7 +6466,9 @@
     "2026-08-25 12:45:00+05:30"
   ],
   "HAL::BB2REV:BEARISH": [
-    "2026-12-04 10:45:00+05:30"
+    "2026-12-04 10:45:00+05:30",
+    "2026-12-08 09:30:00+05:30",
+    "2026-12-08 10:45:00+05:30"
   ],
   "EIDPARRY::SWEEP::BULLISH:BULLISH": [
     "2026-09-07 09:15:00+05:30"
@@ -19414,6 +19432,666 @@
         "vol": 3.09,
         "sector": "Textiles"
       }
+    ],
+    "2026-12-08": [
+      {
+        "symbol": "DIXON",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:30:00+05:30",
+        "price": 13500.0,
+        "key": "NSE_EQ|INE935N01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.44,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "HAL",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:30:00+05:30",
+        "price": 5458.0,
+        "key": "NSE_EQ|INE066F01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.39,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "BSE",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:30:00+05:30",
+        "price": 4071.0,
+        "key": "NSE_EQ|INE118H01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.54,
+        "sector": "Financial Services"
+      },
+      {
+        "symbol": "CUMMINSIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:30:00+05:30",
+        "price": 4313.0,
+        "key": "NSE_EQ|INE298A01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.29,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "SOLARINDS",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:45:00+05:30",
+        "price": 19965.0,
+        "key": "NSE_EQ|INE343H01029",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.38,
+        "sector": "Chemicals"
+      },
+      {
+        "symbol": "MAZDOCK",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:45:00+05:30",
+        "price": 1944.0,
+        "key": "NSE_EQ|INE249Z01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.43,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "TORNTPHARM",
+        "direction": "BULLISH",
+        "time": "2026-12-08 09:45:00+05:30",
+        "price": 4974.5,
+        "key": "NSE_EQ|INE685A01028",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.56,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "HAL",
+        "direction": "BEARISH",
+        "time": "2026-12-08 09:45:00+05:30",
+        "price": 5402.5,
+        "key": "NSE_EQ|INE066F01020",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.48,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "TCS",
+        "direction": "BULLISH",
+        "time": "2026-12-08 09:45:00+05:30",
+        "price": 2646.0,
+        "key": "NSE_EQ|INE467B01029",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.78,
+        "sector": "Information Technology"
+      },
+      {
+        "symbol": "HAL",
+        "direction": "BULLISH",
+        "time": "2026-12-08 10:15:00+05:30",
+        "price": 5448.5,
+        "key": "NSE_EQ|INE066F01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.72,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "DMART",
+        "direction": "BULLISH",
+        "time": "2026-12-08 10:15:00+05:30",
+        "price": 3510.3,
+        "key": "NSE_EQ|INE192R01011",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.8,
+        "sector": "Consumer Services"
+      },
+      {
+        "symbol": "HAL",
+        "direction": "BEARISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 5461.0,
+        "key": "NSE_EQ|INE066F01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.3,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "TVSMOTOR",
+        "direction": "BEARISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 4381.6,
+        "key": "NSE_EQ|INE494B01023",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.82,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "BSE",
+        "direction": "BULLISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 4069.6,
+        "key": "NSE_EQ|INE118H01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.88,
+        "sector": "Financial Services"
+      },
+      {
+        "symbol": "ACUTAAS",
+        "direction": "BEARISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 4346.6,
+        "key": "NSE_EQ|INE00FF01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.6,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "TATAELXSI",
+        "direction": "BULLISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 3935.0,
+        "key": "NSE_EQ|INE670A01012",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.77,
+        "sector": "Information Technology"
+      },
+      {
+        "symbol": "BOSCHLTD",
+        "direction": "BEARISH",
+        "time": "2026-12-08 10:45:00+05:30",
+        "price": 56730.0,
+        "key": "NSE_EQ|INE323A01026",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.96,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "MAZDOCK",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:00:00+05:30",
+        "price": 1953.0,
+        "key": "NSE_EQ|INE249Z01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.67,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "DMART",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:00:00+05:30",
+        "price": 3524.9,
+        "key": "NSE_EQ|INE192R01011",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.71,
+        "sector": "Consumer Services"
+      },
+      {
+        "symbol": "DIVISLAB",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:00:00+05:30",
+        "price": 12922.0,
+        "key": "NSE_EQ|INE361B01024",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.43,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "CUMMINSIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:00:00+05:30",
+        "price": 4334.8,
+        "key": "NSE_EQ|INE298A01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.53,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "PIIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:15:00+05:30",
+        "price": 1645.7,
+        "key": "NSE_EQ|INE603J01030",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.08,
+        "sector": "Chemicals"
+      },
+      {
+        "symbol": "PAGEIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:15:00+05:30",
+        "price": 31905.0,
+        "key": "NSE_EQ|INE761H01022",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.36,
+        "sector": "Textiles"
+      },
+      {
+        "symbol": "MARUTI",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 13791.0,
+        "key": "NSE_EQ|INE585B01010",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.4,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "MANKIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 2783.5,
+        "key": "NSE_EQ|INE634S01028",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.53,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "BSE",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 4063.9,
+        "key": "NSE_EQ|INE118H01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 2.29,
+        "sector": "Financial Services"
+      },
+      {
+        "symbol": "LT",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 4184.6,
+        "key": "NSE_EQ|INE018A01030",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.45,
+        "sector": "Construction"
+      },
+      {
+        "symbol": "GRASIM",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 3132.7,
+        "key": "NSE_EQ|INE047A01021",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.89,
+        "sector": "Construction Materials"
+      },
+      {
+        "symbol": "APOLLOHOSP",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 9344.0,
+        "key": "NSE_EQ|INE437A01024",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.87,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "ASIANPAINT",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:30:00+05:30",
+        "price": 2616.1,
+        "key": "NSE_EQ|INE021A01026",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.05,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "BAJAJ-AUTO",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:45:00+05:30",
+        "price": 10330.0,
+        "key": "NSE_EQ|INE917I01010",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.78,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "BRITANNIA",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:45:00+05:30",
+        "price": 4995.0,
+        "key": "NSE_EQ|INE216A01030",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 2.83,
+        "sector": "Fast Moving Consumer Goods"
+      },
+      {
+        "symbol": "M&M",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:45:00+05:30",
+        "price": 3420.3,
+        "key": "NSE_EQ|INE101A01026",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.54,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "ULTRACEMCO",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:45:00+05:30",
+        "price": 12200.0,
+        "key": "NSE_EQ|INE481G01011",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 4.07,
+        "sector": "Construction Materials"
+      },
+      {
+        "symbol": "TCS",
+        "direction": "BEARISH",
+        "time": "2026-12-08 11:45:00+05:30",
+        "price": 2687.2,
+        "key": "NSE_EQ|INE467B01029",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.59,
+        "sector": "Information Technology"
+      },
+      {
+        "symbol": "HEROMOTOCO",
+        "direction": "BEARISH",
+        "time": "2026-12-08 12:00:00+05:30",
+        "price": 5577.0,
+        "key": "NSE_EQ|INE158A01026",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.88,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "DIXON",
+        "direction": "BULLISH",
+        "time": "2026-12-08 12:15:00+05:30",
+        "price": 13790.0,
+        "key": "NSE_EQ|INE935N01020",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.42,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "CUMMINSIND",
+        "direction": "BEARISH",
+        "time": "2026-12-08 12:15:00+05:30",
+        "price": 4348.4,
+        "key": "NSE_EQ|INE298A01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.8,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "BSE",
+        "direction": "BULLISH",
+        "time": "2026-12-08 12:30:00+05:30",
+        "price": 4064.9,
+        "key": "NSE_EQ|INE118H01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.54,
+        "sector": "Financial Services"
+      },
+      {
+        "symbol": "MAZDOCK",
+        "direction": "BEARISH",
+        "time": "2026-12-08 12:30:00+05:30",
+        "price": 1962.0,
+        "key": "NSE_EQ|INE249Z01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.74,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "SOLARINDS",
+        "direction": "BEARISH",
+        "time": "2026-12-08 12:30:00+05:30",
+        "price": 20285.0,
+        "key": "NSE_EQ|INE343H01029",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.59,
+        "sector": "Chemicals"
+      },
+      {
+        "symbol": "TORNTPHARM",
+        "direction": "BEARISH",
+        "time": "2026-12-08 12:45:00+05:30",
+        "price": 4978.5,
+        "key": "NSE_EQ|INE685A01028",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 13.16,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "ACUTAAS",
+        "direction": "BULLISH",
+        "time": "2026-12-08 13:00:00+05:30",
+        "price": 4308.0,
+        "key": "NSE_EQ|INE00FF01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.12,
+        "sector": "Healthcare"
+      },
+      {
+        "symbol": "TITAN",
+        "direction": "BEARISH",
+        "time": "2026-12-08 13:00:00+05:30",
+        "price": 4836.4,
+        "key": "NSE_EQ|INE280A01028",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.92,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "POLYCAB",
+        "direction": "BEARISH",
+        "time": "2026-12-08 13:15:00+05:30",
+        "price": 7565.0,
+        "key": "NSE_EQ|INE455K01017",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.69,
+        "sector": "Capital Goods"
+      },
+      {
+        "symbol": "DIXON",
+        "direction": "BEARISH",
+        "time": "2026-12-08 13:15:00+05:30",
+        "price": 13660.0,
+        "key": "NSE_EQ|INE935N01020",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 1.74,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "BSE",
+        "direction": "BULLISH",
+        "time": "2026-12-08 14:00:00+05:30",
+        "price": 4056.1,
+        "key": "NSE_EQ|INE118H01025",
+        "score": "",
+        "type": "BB2",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.68,
+        "sector": "Financial Services"
+      }
     ]
   },
   "ENGINERSIN::MAENV::BEARISH:BEARISH": [
@@ -20436,7 +21114,8 @@
     "2026-08-25 14:00:00+05:30"
   ],
   "HAL::BB2REV:BULLISH": [
-    "2026-12-04 12:00:00+05:30"
+    "2026-12-04 12:00:00+05:30",
+    "2026-12-08 10:15:00+05:30"
   ],
   "BHARTIARTL::BB_BREAK:BULLISH": [
     "2026-11-30 09:25:00+05:30",
@@ -20830,7 +21509,8 @@
     "2026-11-27"
   ],
   "APOLLOHOSP::BB2REV:BEARISH": [
-    "2026-12-04 09:30:00+05:30"
+    "2026-12-04 09:30:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "GLENMARK:BULLISH": [
     "2026-07-31 11:48:00+05:30",
@@ -20882,7 +21562,8 @@
     "2026-12-04 22:30:00+05:30",
     "2026-12-04 23:15:00+05:30",
     "2026-12-07 10:45:00+05:30",
-    "2026-12-07 14:30:00+05:30"
+    "2026-12-07 14:30:00+05:30",
+    "2026-12-08 14:00:00+05:30"
   ],
   "RPOWER::MAENV::BULLISH:BULLISH": [
     "2026-09-10 09:45:00+05:30",
@@ -20949,7 +21630,8 @@
     "2026-12-02 19:00:00+05:30",
     "2026-12-04 21:00:00+05:30",
     "2026-12-04 21:30:00+05:30",
-    "2026-12-07 13:30:00+05:30"
+    "2026-12-07 13:30:00+05:30",
+    "2026-12-08 09:00:00+05:30"
   ],
   "LODHA::BB_REENTRY:BEARISH": [
     "2026-12-01 14:45:00+05:30",
@@ -21189,7 +21871,8 @@
     "2026-12-04 21:15:00+05:30",
     "2026-12-07 15:15:00+05:30",
     "2026-12-07 18:30:00+05:30",
-    "2026-12-07 21:00:00+05:30"
+    "2026-12-07 21:00:00+05:30",
+    "2026-12-08 10:30:00+05:30"
   ],
   "CASTROLIND::N500:BULLISH": [
     "2026-08-19 11:45:00+05:30",
@@ -22223,7 +22906,8 @@
     "2026-12-03 11:45:00+05:30"
   ],
   "TORNTPHARM::BB2REV:BULLISH": [
-    "2026-12-04 13:00:00+05:30"
+    "2026-12-04 13:00:00+05:30",
+    "2026-12-08 09:45:00+05:30"
   ],
   "TRITURBINE::SWEEP::BULLISH:BULLISH": [
     "2026-09-07 09:15:00+05:30"
@@ -22392,7 +23076,8 @@
     "2026-12-04 09:30:00+05:30",
     "2026-12-04 11:00:00+05:30",
     "2026-12-04 11:45:00+05:30",
-    "2026-12-04 14:00:00+05:30"
+    "2026-12-04 14:00:00+05:30",
+    "2026-12-08 11:45:00+05:30"
   ],
   "PRIVISCL::BB_BREAK:BULLISH": [
     "2026-11-23 09:15:00+05:30"
@@ -22587,7 +23272,8 @@
     "2026-12-04 11:45:00+05:30",
     "2026-12-07 09:45:00+05:30",
     "2026-12-07 11:15:00+05:30",
-    "2026-12-07 12:45:00+05:30"
+    "2026-12-07 12:45:00+05:30",
+    "2026-12-08 11:45:00+05:30"
   ],
   "ABREL::N500:BEARISH": [
     "2026-08-13 14:15:00+05:30"
@@ -22599,7 +23285,8 @@
     "2026-11-23 10:00:00+05:30"
   ],
   "HEROMOTOCO::BB2REV:BEARISH": [
-    "2026-12-04 14:15:00+05:30"
+    "2026-12-04 14:15:00+05:30",
+    "2026-12-08 12:00:00+05:30"
   ],
   "INFY::TRENDLINE::BEARISH:BEARISH": [
     "2026-08-24 13:15:00+05:30",
@@ -22801,7 +23488,8 @@
   ],
   "PAGEIND::BB2REV:BEARISH": [
     "2026-12-04 14:45:00+05:30",
-    "2026-12-04 15:15:00+05:30"
+    "2026-12-04 15:15:00+05:30",
+    "2026-12-08 11:15:00+05:30"
   ],
   "SAPPHIRE::N500:BULLISH": [
     "2026-08-14 11:30:00+05:30"
@@ -23870,7 +24558,8 @@
     "2026-12-02",
     "2026-12-03",
     "2026-12-04",
-    "2026-12-07"
+    "2026-12-07",
+    "2026-12-08"
   ],
   "NATIONALUM::TRENDLINE::BEARISH:BEARISH": [
     "2026-08-24 13:00:00+05:30",
@@ -24135,7 +24824,8 @@
     "2026-12-04 11:30:00+05:30",
     "2026-12-07 09:45:00+05:30",
     "2026-12-07 11:15:00+05:30",
-    "2026-12-07 12:45:00+05:30"
+    "2026-12-07 12:45:00+05:30",
+    "2026-12-08 11:45:00+05:30"
   ],
   "CGPOWER::75m:BEARISH": [
     "2026-08-03 14:15:00+05:30"
@@ -24168,11 +24858,13 @@
   "NATGASMINI::BB2REV:BEARISH": [
     "2026-12-07 18:45:00+05:30",
     "2026-12-07 21:15:00+05:30",
-    "2026-12-07 21:45:00+05:30"
+    "2026-12-07 21:45:00+05:30",
+    "2026-12-08 09:30:00+05:30"
   ],
   "ACUTAAS::BB2REV:BULLISH": [
     "2026-12-04 14:30:00+05:30",
-    "2026-12-04 15:15:00+05:30"
+    "2026-12-04 15:15:00+05:30",
+    "2026-12-08 13:00:00+05:30"
   ],
   "DRREDDY:BEARISH": [
     "2026-08-10 14:15:00+05:30",
@@ -24192,7 +24884,8 @@
     "2026-08-24 14:45:00+05:30"
   ],
   "MARUTI::BB2REV:BEARISH": [
-    "2026-12-04 15:15:00+05:30"
+    "2026-12-04 15:15:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "WELSPUNLIV::N500:BEARISH": [
     "2026-08-13 13:00:00+05:30"
@@ -24364,7 +25057,8 @@
     "2026-11-30 12:45:00+05:30"
   ],
   "NIFTY BANK::BB2REV:BEARISH": [
-    "2026-12-04 11:45:00+05:30"
+    "2026-12-04 11:45:00+05:30",
+    "2026-12-08 10:30:00+05:30"
   ],
   "MCX::DAILY:BULLISH": [
     "2026-11-02"
@@ -25223,7 +25917,8 @@
     "2026-11-19"
   ],
   "M&M::BB2REV:BEARISH": [
-    "2026-12-04 09:30:00+05:30"
+    "2026-12-04 09:30:00+05:30",
+    "2026-12-08 11:45:00+05:30"
   ],
   "DLF::MONTHLY:BULLISH": [
     "Nov 2026"
@@ -25690,7 +26385,8 @@
   "MANKIND::BB2REV:BEARISH": [
     "2026-12-04 09:45:00+05:30",
     "2026-12-04 10:30:00+05:30",
-    "2026-12-04 11:15:00+05:30"
+    "2026-12-04 11:15:00+05:30",
+    "2026-12-08 11:30:00+05:30"
   ],
   "RBLBANK::BB_BREAK:BULLISH": [
     "2026-11-27 09:30:00+05:30"
@@ -25894,7 +26590,8 @@
   ],
   "DIVISLAB::BB2REV:BEARISH": [
     "2026-12-04 10:15:00+05:30",
-    "2026-12-04 11:00:00+05:30"
+    "2026-12-04 11:00:00+05:30",
+    "2026-12-08 11:00:00+05:30"
   ],
   "PAYTM:BEARISH": [
     "2026-08-14 13:00:00+05:30",
@@ -26599,7 +27296,10 @@
     "2026-11-26 10:15:00+05:30"
   ],
   "CUMMINSIND::BB2REV:BEARISH": [
-    "2026-12-04 15:15:00+05:30"
+    "2026-12-04 15:15:00+05:30",
+    "2026-12-08 09:30:00+05:30",
+    "2026-12-08 11:00:00+05:30",
+    "2026-12-08 12:15:00+05:30"
   ],
   "ACE::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-21 09:45:00+05:30",
@@ -26715,7 +27415,8 @@
     "2026-08-03 10:30:00+05:30"
   ],
   "DMART::BB2REV:BULLISH": [
-    "2026-12-04 13:00:00+05:30"
+    "2026-12-04 13:00:00+05:30",
+    "2026-12-08 10:15:00+05:30"
   ],
   "EMCURE::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-25 12:45:00+05:30"
@@ -27073,5 +27774,57 @@
     "2026-08-21 09:45:00+05:30",
     "2026-08-25 11:00:00+05:30",
     "2026-08-25 12:45:00+05:30"
+  ],
+  "DIXON::BB2REV:BEARISH": [
+    "2026-12-08 09:30:00+05:30",
+    "2026-12-08 13:15:00+05:30"
+  ],
+  "SOLARINDS::BB2REV:BEARISH": [
+    "2026-12-08 09:45:00+05:30",
+    "2026-12-08 12:30:00+05:30"
+  ],
+  "HAL::BB_BREAK:BEARISH": [
+    "2026-12-08 09:45:00+05:30"
+  ],
+  "TCS::BB2REV:BULLISH": [
+    "2026-12-08 09:45:00+05:30"
+  ],
+  "HAL::BB_REENTRY:BEARISH": [
+    "2026-12-08 10:15:00+05:30"
+  ],
+  "TVSMOTOR::BB2REV:BEARISH": [
+    "2026-12-08 10:45:00+05:30"
+  ],
+  "BSE::BB2REV:BULLISH": [
+    "2026-12-08 10:45:00+05:30",
+    "2026-12-08 12:30:00+05:30",
+    "2026-12-08 14:00:00+05:30"
+  ],
+  "TATAELXSI::BB2REV:BULLISH": [
+    "2026-12-08 10:45:00+05:30"
+  ],
+  "PIIND::BB2REV:BEARISH": [
+    "2026-12-08 11:15:00+05:30"
+  ],
+  "GRASIM::BB2REV:BEARISH": [
+    "2026-12-08 11:30:00+05:30"
+  ],
+  "BAJAJ-AUTO::BB2REV:BEARISH": [
+    "2026-12-08 11:45:00+05:30"
+  ],
+  "ULTRACEMCO::BB2REV:BEARISH": [
+    "2026-12-08 11:45:00+05:30"
+  ],
+  "TORNTPHARM::BB2REV:BEARISH": [
+    "2026-12-08 12:45:00+05:30"
+  ],
+  "TITAN::BB2REV:BEARISH": [
+    "2026-12-08 13:00:00+05:30"
+  ],
+  "POLYCAB::BB2REV:BEARISH": [
+    "2026-12-08 13:15:00+05:30"
+  ],
+  "DIXON::BB_REENTRY:BULLISH": [
+    "2026-12-08 13:15:00+05:30"
   ]
 }
