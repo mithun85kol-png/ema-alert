@@ -14,9 +14,6 @@ on:
           - bb_live
           - groww_links
           - backtest
-          - backtest2
-          - backtest3
-          - backtest4
           - commodity_bb
           - index
           - ema_cross_report
