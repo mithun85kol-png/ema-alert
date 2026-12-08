@@ -944,7 +944,7 @@ POSITION_75MIN_EMA_MIN_BARS = 60
 ENABLED_SCAN_MODES = {
     "full",            # Bollinger + commodity MACD + daily/monthly/EOD/day-movers/opening hooks run from this
     "opening_bias_report", "opening_bias_report_30m", "opening_bias_report_1h",
-    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "backtest", "backtest2", "backtest3", "backtest4", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
+    "daily_scan", "daily_bb", "commodity_bb", "bb_fast", "bb_live", "groww_links", "backtest", "monthly_scan", "eod_report", "alert_stats", "day_movers", "telegram_test",
 }
 # Dividend / Bonus / Buyback / Order-win alerts (corporate_actions.py).
 CORPORATE_ACTIONS_ALERT_ENABLED = False
@@ -1398,12 +1398,12 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": True, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "vol_must": True, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 60
-BB_RSI_LOWER = 40
+BB_RSI_UPPER = 65
+BB_RSI_LOWER = 35
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1502,7 +1502,7 @@ BB_PB_RSI_MID = 50
 BB_PB_WICK_BREAK = True   # True: a candle whose high (bullish) / low (bearish) went outside the band but CLOSED inside also alerts (same candle)
 
 # 2026-12-03: MCX commodities get BOTH 5-min and 15-min alerts in the live loop (5-min has its own alert state / re-arm).
-COMMODITY_5MIN_LIVE = True
+COMMODITY_5MIN_LIVE = False   # 2026-12-08: 5-min alerts OFF
 
 # 2026-12-03: ADDITIONAL alert - BB(2) re-entry reversal. Price closed outside the band(2) -> the first candle that closes back
 # INSIDE: red candle from the top = SELL, green candle from the bottom = BUY. Everything else (ORB/VWAP/RSI/MACD/volume) is info.
@@ -1511,7 +1511,7 @@ BB2_STD = 1.2
 
 # 2026-12-03: commodity 15-min BB alert - if price CROSSED the session VWAP on the alert candle, RSI and MACD are information only
 # (not must). Other musts (close outside band, 25% outside, volume, candle move) still apply. False = old rule.
-BB_COMM_VWAP_CROSS_RELAX = True
+BB_COMM_VWAP_CROSS_RELAX = False   # 2026-12-08: RSI 70/30 + MACD cross stay MUST (no VWAP-cross relaxation)
 
 # ---------- 2026-12-04 ----------
 # Commodity 5-min: a candle that closes OUTSIDE the band (BB_STD) alerts, and so does the first candle that closes back INSIDE it
@@ -1572,40 +1572,9 @@ BACKTEST_DELTA = 0.5            # ATM option proxy: option P&L ~ delta x index p
 BACKTEST_MAX_LOSS_RS = 500
 BACKTEST_COST_PER_TRADE = 60    # brokerage + charges + slippage guess, Rs per round trip
 
-# ---------- Backtest 2: 15-min BB candle + 5-min breakout entry (backtest_5m_break.py, SCAN_MODE=backtest2) ----------
-BT2_ENTRY_WINDOW_CANDLES = 3   # 5-min candles after the BB candle in which a close beyond the BB candle's close must happen
-BT2_EXIT_MODE = "close"        # "close" = exit when a 5-min candle CLOSES back inside the band; "touch" = as soon as it touches the band
-BT2_EXPIRY_ONLY = False                                  # True = trade only on the weekly expiry day of each index; False = every day
-BT2_EXPIRY_WEEKDAY = {"NIFTY 50": 1, "SENSEX": 3}        # Mon=0 ... Nifty weekly expiry = Tuesday, Sensex weekly expiry = Thursday (holiday -> previous trading day)
-
-# ---------- Backtest 3: 5-min BB candle + 5-min breakout, 1 call + 1 put per day (backtest_5m_bb.py, SCAN_MODE=backtest3) ----------
-BT3_ONE_CALL_ONE_PUT = True     # per index per day at most ONE call and ONE put (the first trade of each direction). False = no daily limit
-BT3_RULE = "comm_idx_15"        # which config.BB_RULES entry decides the BB candle (same index rule as before, now on 5-min candles). Alternative: "comm_idx_5"
-
-# ---------- Backtest 4: strategy A (breakout) vs B (BB reversal) in one run (backtest_combo.py, SCAN_MODE=backtest4) ----------
-BT4_TF = 15               # candle length in minutes for the BB candles of BOTH strategies (5 or 15) - now 15-min
-BT4_REV_STOP_BUFFER = 0.0 # strategy B: extra points beyond the extreme of the outside excursion for the stop loss
-BT4_GRID = False          # True = also run the 7 variants of strategy B (they all failed - kept off)
-BT4_STRESS = True         # cost-stress + walk-forward report for strategy A
-BT2_EXIT_DELAY = "none"   # A: after a 5-min candle closes back inside the band: "none" = exit at that close, "next_open", "next_close" = next 5-min close, "next_15m_close" = close of the NEXT 15-min candle (stop stays active)
-BT4_B_HOLD = "one"        # strategy B: "one" = enter at the next candle OPEN, exit at the CLOSE of that same candle; "target" = old rule (SL / opposite band / EOD)
-BT4_B_USE_SL = True       # B one-candle: keep the stop (beyond the excursion extreme) inside the candle. False = no stop at all
-
-# ---------- Backtest 5: 15-min EMA/MACD 9/20 cross + VWAP + RSI50 (backtest_cross.py, run with SCAN_MODE=backtest4) ----------
-BT5_CROSS_ONLY = True      # True = backtest4 runs THIS backtest (cross + VWAP + RSI) instead of A/B. False = the old A/B backtest
-BT5_TF = 15                # candle length in minutes
-BT5_FAST = 9
-BT5_SLOW = 20
-BT5_RSI_LEVEL = 50         # BUY needs RSI above, SELL needs RSI below
-BT5_EXIT_AT = "next_open"  # exit at the NEXT opposite cross: "next_open" = open of the candle after the cross candle (realistic), "close" = close of the cross candle
-
-
-# ---------- Backtest 6: MACD + Bollinger (backtest_macd_bb.py, run with SCAN_MODE=backtest4) ----------
-MBB_ONLY = True            # True = backtest4 runs the MACD + BB backtest (checked BEFORE BT5_CROSS_ONLY). False = old behaviour
-MBB_MACD = (9, 20, 9)      # fast, slow, signal (the MACD(9,20,9) that worked best in backtest 5)
-MBB_BB_PERIOD = 20
-MBB_BB_STD = 2.0
-MBB_W_LOOKBACK = 60        # candles used to rank the current BB width
-MBB_W_FLOOR_PCTL = 30      # "floor" regime: BB width must be above this percentile of the last MBB_W_LOOKBACK candles
-MBB_RELEASE_MULT = 1.15    # "release" regime: width must be this much above the recent squeeze minimum
-MBB_ATR_STOP = 1.5         # hard stop = entry -/+ this x ATR(14)
+# ---------- 2026-12-08 ----------
+# Option-chain OI activity (information only): per strike near spot, OI change vs previous day's close and option price change ->
+# Put writing / Call writing / Call unwinding / Put unwinding (+ short covering). Shown on the alert with Max Put OI (support) / Max Call OI (resistance).
+OI_ACTIVITY_ENABLED = True
+OI_ACTIVITY_RANGE_PCT = 5.0     # strikes within +-5% of spot are summed
+BB_CONSOL_INDEX = True          # consolidation break-out info line for Nifty / Sensex too

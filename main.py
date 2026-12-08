@@ -6429,7 +6429,8 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                         "bb_up": float(r["bb_up"]), "bb_lo": float(r["bb_lo"]),
                         "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": five_min}
                 base["vwap"] = _vwap_at(df15, r["timestamp"])
-                if (not is_index) and getattr(config, "BB_CONSOL_INFO", True):
+                base["pp"] = ((float(_h) + float(_l) + float(_c)) / 3.0) if (_h and _l and _c) else None
+                if ((not is_index) or getattr(config, "BB_CONSOL_INDEX", True)) and getattr(config, "BB_CONSOL_INFO", True):
                     base["consol"] = _consol_info(d, int(r.name), close, bull)   # information only: stock + commodity
                 if (not is_index) and outside and getattr(config, "BB_ZONE_INFO", True):
                     base["sr"] = _sr_zones(d, int(r.name), close, bull)   # information only: stock + commodity
@@ -6484,6 +6485,88 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                     bb_hits["reentry"].append(base)
     except Exception as e:
         print(f"BB scan failed for {symbol}: {e}", flush=True)
+
+
+def _oi_activity(chain, spot):
+    """Option-chain OI activity (information only). For the strikes within OI_ACTIVITY_RANGE_PCT of spot: OI change vs the previous
+    day's closing OI (market_data.oi - prev_oi) together with the option price change (ltp - close_price):
+      OI up + price down = WRITING, OI down + price down = UNWINDING (long unwinding), OI down + price up = SHORT COVERING,
+      OI up + price up = BUYING.   Bullish: Put writing, Call unwinding / Call short covering.  Bearish: Call writing, Put unwinding.
+    Returns {"put_writing","call_writing","call_unwind","put_unwind","call_cover","put_cover","call_buy","put_buy"} (OI quantities) or None."""
+    try:
+        if not getattr(config, "OI_ACTIVITY_ENABLED", True) or not chain or not spot:
+            return None
+        band = float(spot) * float(getattr(config, "OI_ACTIVITY_RANGE_PCT", 5.0)) / 100.0
+        acc = {k: 0.0 for k in ("put_writing", "call_writing", "call_unwind", "put_unwind", "call_cover", "put_cover", "call_buy", "put_buy")}
+        seen = 0
+        for rw in chain:
+            k = float(rw.get("strike_price") or 0)
+            if abs(k - float(spot)) > band:
+                continue
+            for side, tag in (("call_options", "call"), ("put_options", "put")):
+                md = (rw.get(side) or {}).get("market_data") or {}
+                oi, poi = md.get("oi"), md.get("prev_oi")
+                ltp, cp = md.get("ltp"), md.get("close_price")
+                if oi is None or poi is None or ltp is None or cp is None:
+                    continue
+                doi, dpx = float(oi) - float(poi), float(ltp) - float(cp)
+                if doi == 0 or dpx == 0:
+                    continue
+                seen += 1
+                if doi > 0 and dpx < 0:
+                    acc[tag + "_writing"] += doi
+                elif doi < 0 and dpx < 0:
+                    acc[tag + "_unwind"] += -doi
+                elif doi < 0 and dpx > 0:
+                    acc[tag + "_cover"] += -doi
+                else:
+                    acc[tag + "_buy"] += doi
+        if seen == 0:
+            return None
+        acc["bull"] = acc["put_writing"] + acc["call_unwind"] + acc["call_cover"]
+        acc["bear"] = acc["call_writing"] + acc["put_unwind"] + acc["put_cover"] * 0
+        return acc
+    except Exception:
+        return None
+
+
+def _oi_fmt(v):
+    v = float(v or 0)
+    return f"{v / 1e5:.2f}L" if v >= 1e5 else (f"{v / 1e3:.1f}K" if v >= 1e3 else f"{v:g}")
+
+
+def _oi_act_text(a):
+    parts = []
+    for key, lab in (("put_writing", "Put writing"), ("call_unwind", "Call unwinding"), ("call_cover", "Call short covering"),
+                     ("call_writing", "Call writing"), ("put_unwind", "Put unwinding")):
+        if a.get(key, 0) > 0:
+            parts.append(f"{lab} {_oi_fmt(a[key])}")
+    return " \u00b7 ".join(parts) if parts else "kono clear activity nei"
+
+
+def oi_top_lines(symbol, bull):
+    """Top-of-alert lines (information only): OI activity (put writing / call unwinding = bullish, call writing / put unwinding = bearish)
+    with a tick when it agrees with the alert direction, and the option-chain support (Max Put OI) / resistance (Max Call OI)."""
+    try:
+        d = _ATM_OPT_DATA.get(symbol)
+        if not d:
+            return ""
+        out = ""
+        a = d.get("oi_act")
+        if a:
+            sup, ag = (a["bull"], a["bear"]) if bull else (a["bear"], a["bull"])
+            icon = "\u2705" if sup > ag * 1.2 else ("\u274C" if ag > sup * 1.2 else "\u2796")
+            dom = max(("put_writing", "call_unwind", "call_cover", "call_writing", "put_unwind"), key=lambda k: a.get(k, 0))
+            names = {"put_writing": "Put writing", "call_unwind": "Call unwinding", "call_cover": "Call short covering",
+                     "call_writing": "Call writing", "put_unwind": "Put unwinding"}
+            if a.get(dom, 0) > 0:
+                lean = "bullish" if dom in ("put_writing", "call_unwind", "call_cover") else "bearish"
+                out += f"\n{icon} \U0001F4C8 OI: {names[dom]} {_oi_fmt(a[dom])} ({lean}) (info)"
+        if d.get("put_wall") or d.get("call_wall"):
+            out += "\n\U0001F9F1 Option S/R: S " + (format(float(d["put_wall"]), "g") if d.get("put_wall") else "-") + " (Put OI) \u00b7 R " + (format(float(d["call_wall"]), "g") if d.get("call_wall") else "-") + " (Call OI)"
+        return out
+    except Exception:
+        return ""
 
 
 _ATM_OPT_CACHE = {}
@@ -6569,7 +6652,8 @@ def get_atm_option_text(symbol, instrument_key, today=None, short=False):
                             tc = sum(float((rw.get("call_options") or {}).get("market_data", {}).get("oi") or 0) for rw in chain)
                             tp = sum(float((rw.get("put_options") or {}).get("market_data", {}).get("oi") or 0) for rw in chain)
                             _bc, _bp = _best("call_options"), _best("put_options")
-                            _ATM_OPT_DATA[symbol] = {"spot": spot, "pcr": (tp / tc) if tc > 0 else None,
+                            _oiact = _oi_activity(chain, spot)
+                            _ATM_OPT_DATA[symbol] = {"oi_act": _oiact, "spot": spot, "pcr": (tp / tc) if tc > 0 else None,
                                                      "call_wall": _bc[0] if _bc else None, "put_wall": _bp[0] if _bp else None,
                                                      "ce": cl, "pe": pl, "lot": lot, "strike": strike}
                             short_txt = (f"Lot {int(lot)} \u00b7 " if lot else "") + f"ATM {strike:g} CE {float(cl or 0):g} PE {float(pl or 0):g}"
@@ -6580,6 +6664,8 @@ def get_atm_option_text(symbol, instrument_key, today=None, short=False):
                             if _bp:
                                 short_txt += f" \u00b7 Put OI {_bp[0]:g}"
                             bits = [x for x in (_fmt_oi("Call", _bc), _fmt_oi("Put", _bp)) if x]
+                            if _oiact:
+                                text += "\n    \U0001F4C8 OI activity (kal er close theke): " + _oi_act_text(_oiact)
                             if bits:
                                 if tc > 0:
                                     bits.append(f"PCR {tp / tc:.2f}")
@@ -6793,6 +6879,7 @@ def send_bb_summary(hits, now_ist, kind):
                 _bk = (("box er upore close" if bull else "box er niche close") if _ci["broke"] else "box er bhitore / break hoyni")
                 top += f"\n{mk(_both)} Consolidation (info): ager {_ci['n']} candle {_bx} \u00b7 {_st} \u00b7 {_bk}"
             _srline = ""
+            _oitop = ""
             _sr = h.get("sr")
             if _sr:   # support / resistance levels of the last ~20 days (information only) - ONE short line
                 def _zt(z):
@@ -6806,10 +6893,12 @@ def send_bb_summary(hits, now_ist, kind):
                 _s2 = f"S {_zt(_sr['sup']) if _sr.get('sup') else 'nei'} \u00b7 R {_zt(_sr['res']) if _sr.get('res') else 'nei'}"
                 _srline = f"{_s1} \u00b7 {_s2}"
                 top += f"\n{_srline}"
-            if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
+            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
                 try:   # option chain support tick on TOP (chain data is cached, so the tap block below reuses it)
                     get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False)
                     top += option_chain_top_line(h["symbol"], bull)
+                    _oitop = oi_top_lines(h["symbol"], bull)
+                    top += _oitop
                 except Exception:
                     pass
             body = [f"{h['candle_time'][:10]} {str(h['candle_time'])[11:16]} ({h.get('tf', f'{_bb_tf_min()}-min')} candle)  |  {kindtxt}"]
@@ -6858,10 +6947,9 @@ def send_bb_summary(hits, now_ist, kind):
             body.append(f"{mk(h.get('macd_ok'))} MACD {h['macd']:.2f} / {h['macd_sig']:.2f}{_gp}" + _tag(_ru.get("macd_must")))
             if h.get("vol_ratio") is not None:
                 body.append(f"{mk(h.get('vol_ok'))} Volume {h['vol_ratio']:.1f}x of last candle" + _tag(_ru.get("vol_must")))
-            if bull and h.get("r1"):
-                body.append(f"{mk(h['close'] > h['r1'])} R1 {h['r1']:.2f} (info)")
-            elif (not bull) and h.get("s1"):
-                body.append(f"{mk(h['close'] < h['s1'])} S1 {h['s1']:.2f} (info)")
+            if h.get("r1") and h.get("s1"):
+                _lvl, _ok = (h["r1"], h["close"] > h["r1"]) if bull else (h["s1"], h["close"] < h["s1"])
+                body.append(f"{mk(_ok)} Pivot" + (f" P {h['pp']:.2f} \u00b7" if h.get("pp") else "") + f" {'R1' if bull else 'S1'} {_lvl:.2f} " + ("cross" if _ok else "cross hoyni") + " (info)")
             if h.get("st_line"):
                 body.append(f"{mk((h['close'] > h['st_line']) == bull)} Supertrend {h['st_line']:.2f} (info)")
             _dm = _bb_dm_rsi(h["symbol"], h.get("instrument_key"))
@@ -6872,7 +6960,7 @@ def send_bb_summary(hits, now_ist, kind):
                 body.append(f"\U0001F4C5 1 mash: {h['month_pct']:+.1f}% ({h.get('month_days')} din)")
             _opt = ""
             _evl = ""
-            if h.get("is_fno") and kindtxt == "F&O" and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
+            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
                 _opt = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False) or ""
                 if _opt:
                     _opt += option_verdict(h["symbol"], bull)
@@ -6895,6 +6983,10 @@ def send_bb_summary(hits, now_ist, kind):
                         _ck.append(f"{mk((h['close'] > _vw2) if bull else (h['close'] < _vw2))}VWAP")
                     if _c2:
                         _ck.append(f"{mk(bool(_c2['ok'] and _c2['broke']))}Box")
+                    if h.get("st_line"):
+                        _ck.append(f"{mk((h['close'] > h['st_line']) == bull)}ST")
+                    if h.get("r1") and h.get("s1"):
+                        _ck.append(f"{mk((h['close'] > h['r1']) if bull else (h['close'] < h['s1']))}Pivot")
                     if h.get("mode") != "reversal":
                         if h.get("any3"):
                             _a3 = h["any3"]
@@ -6905,7 +6997,7 @@ def send_bb_summary(hits, now_ist, kind):
                                 _ck.append(f"{mk(h.get('vol_ok'))}Vol")
                         if h.get("wick_pct") is not None:
                             _ck.append(f"{mk(h.get('wick_ok'))}Wick")
-                    _top2 = "\n".join([_first] + _rv + [_l2] + ([" ".join(_ck)] if _ck else []) + ([_srline] if _srline else []))
+                    _top2 = "\n".join([_first] + _rv + [_l2] + ([" ".join(_ck)] if _ck else []) + ([_srline] if _srline else []) + [x for x in _oitop.split("\n") if x])
                     _tb = []
                     _std2 = float(h.get("bb_std", getattr(config, "BB_STD", 1.2))) if h.get("mode") == "reversal" else float(getattr(config, "BB_STD", 1.2))
                     _t1 = f"{str(h['candle_time'])[11:16]} \u00b7 BB({_std2:g})" + (" reversal" if h.get("mode") == "reversal" else (f" {h['outside_pct']:.0f}% bahire" if h.get("outside_pct") is not None else ""))
@@ -7952,18 +8044,6 @@ def _run_inner():
     if mode == "backtest":      # one-off: Nifty / Sensex 15-min backtest of the BB alert rule (see backtest.py)
         import backtest
         backtest.run(sys.modules[__name__])
-        return
-    if mode == "backtest2":     # one-off: 15-min BB candle + 5-min breakout entry backtest (see backtest_5m_break.py)
-        import backtest_5m_break
-        backtest_5m_break.run(sys.modules[__name__])
-        return
-    if mode == "backtest3":     # one-off: 5-min BB candle + 5-min breakout entry, 1 call + 1 put per day (see backtest_5m_bb.py)
-        import backtest_5m_bb
-        backtest_5m_bb.run(sys.modules[__name__])
-        return
-    if mode == "backtest4":     # one-off: strategy A (breakout) vs B (BB reversal) side by side (see backtest_combo.py)
-        import backtest_combo
-        backtest_combo.run(sys.modules[__name__])
         return
     if mode == "bb_live":
         _run_bb_live()
