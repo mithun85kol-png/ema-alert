@@ -3010,8 +3010,6 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                 if signal.get("is_fno") and getattr(config, "ATM_OPTION_INFO_ENABLED", True):
                     try:
                         signal["option_text"] = get_atm_option_text(symbol, watchlist.get(symbol), now_ist.date(), short=False)
-                        if signal["option_text"]:   # 2026-12-09: chain verdict (PCR, support / resistance room, OI activity) as on the BB alert
-                            signal["option_text"] += option_verdict(symbol, signal["direction"] == "BULLISH") + oi_top_lines(symbol, signal["direction"] == "BULLISH")
                     except Exception:
                         signal["option_text"] = ""
 
@@ -3794,8 +3792,6 @@ def run_nifty500_scan(now_ist):
                 if signal.get("is_fno") and getattr(config, "ATM_OPTION_INFO_ENABLED", True):
                     try:
                         signal["option_text"] = get_atm_option_text(symbol, watchlist.get(symbol), now_ist.date(), short=False)
-                        if signal["option_text"]:   # 2026-12-09: chain verdict (PCR, support / resistance room, OI activity) as on the BB alert
-                            signal["option_text"] += option_verdict(symbol, signal["direction"] == "BULLISH") + oi_top_lines(symbol, signal["direction"] == "BULLISH")
                     except Exception:
                         signal["option_text"] = ""
                 state.mark_alerted(saved_state, state_symbol, signal["direction"], signal["candle_time"])
@@ -5639,55 +5635,12 @@ def _bb_candle_check(d, i, bull):
         return None
 
 
-def _macd_bb_info(signal, df15, now_ist, levels=None):
-    """INFORMATION only: fills signal['bb_info'] for the MACD alert (never blocks, never raises). Looks at the signal candle and the 2
-    before it: did a candle close OUTSIDE the BB band (green above upper / red below lower) - with its outside %, wick, RSI, MACD cross,
-    volume - and is the signal candle a REVERSAL (previous candle closed outside, this one closed back inside, red from the top /
-    green from the bottom)."""
-    try:
-        d = _bb_eval(df15)
-        if d is None:
-            return
-        bull = signal["direction"] == "BULLISH"
-        ct = str(signal["candle_time"])
-        idx = d.index[d["timestamp"].astype(str) <= ct]
-        if len(idx) == 0:
-            return
-        last = int(idx[-1])
-        rule = (getattr(config, "BB_RULES", {}) or {}).get("stock_15", {})
-        info = {"info_only": True, "rule_mode": True, "std": float(getattr(config, "BB_STD", 1.2)), "outside": False,
-                "candle_time": ct, "r1s1_ok": None}
-        for i in range(last, max(last - 3, 0), -1):
-            ev = _bb_rule_eval(d, i, bull, rule)
-            if ev:
-                info.update({"outside": True, "candle_time": ev["candle_time"], "outside_pct": ev["outside_pct"], "vol_ratio": ev.get("vol_ratio"),
-                             "wick_pct": ev.get("wick_pct"), "macd_cross_ago": ev.get("macd_cross_ago"), "rsi": ev.get("rsi"), "close": ev["close"],
-                             "wick_ok": ev.get("wick_ok"), "rsi_ok": ev.get("rsi_ok"), "macd_ok": ev.get("macd_ok")})
-                break
-        # reversal on the signal candle: previous candle closed outside the band, this candle closed back inside
-        # (BUY = green from the bottom, SELL = red from the top)
-        if last >= 1:
-            r, p = d.iloc[last], d.iloc[last - 1]
-            band_p = p["bb_lo"] if bull else p["bb_up"]
-            band_r = r["bb_lo"] if bull else r["bb_up"]
-            if not pd.isna(band_p) and not pd.isna(band_r):
-                pc, c, o = float(p["close"]), float(r["close"]), float(r["open"])
-                if bull:
-                    info["reversal"] = bool(pc < float(band_p) and c >= float(band_r) and c > o)
-                else:
-                    info["reversal"] = bool(pc > float(band_p) and c <= float(band_r) and c < o)
-        signal["bb_info"] = info
-    except Exception as e:
-        print(f"[bb-info] failed for {signal.get('symbol')}: {e}", flush=True)
-
-
 def _macd_bb_blocks(signal, df15, now_ist, levels=None):
     """True (= block the MACD alert) when MACD_REQUIRE_BB is on and no Bollinger-qualified candle exists among the
     last MACD_BB_LOOKBACK closed candles up to the signal candle. On success signal['bb_info'] is filled for the
     message (RSI and R1/S1 are INFORMATION only). Missing data never crashes; too little data = blocked."""
     try:
         if not getattr(config, "MACD_REQUIRE_BB", True):
-            _macd_bb_info(signal, df15, now_ist, levels)   # 2026-12-09: Bollinger shown as INFORMATION on the MACD alert, never blocks
             return False
         d = _bb_eval(df15)
         if d is None:
@@ -5702,17 +5655,7 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
         look = max(1, int(getattr(config, "MACD_BB_LOOKBACK", 3)))
         hit = None
         for i in range(last, max(last - look, 0), -1):
-            if getattr(config, "MACD_BB_USE_RULES", True):
-                # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
-                # green/red close outside the band, outside %, wick, RSI 65/35, MACD cross, ...) on the signal candle or the 2 before it
-                ev = _bb_rule_eval(d, i, bull, (getattr(config, "BB_RULES", {}) or {}).get("stock_15", {}))
-                hit = None
-                if ev and ev.get("ok") and ev.get("wick_ok"):
-                    hit = {"candle_time": ev["candle_time"], "outside_pct": ev["outside_pct"], "band": float(d.iloc[i]["bb_up"] if bull else d.iloc[i]["bb_lo"]),
-                           "vol_ratio": ev.get("vol_ratio"), "wick_pct": ev.get("wick_pct"), "macd_cross_ago": ev.get("macd_cross_ago"),
-                           "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True}
-            else:
-                hit = _bb_candle_check(d, i, bull)
+            hit = _bb_candle_check(d, i, bull)
             if hit:
                 break
         if not hit:
@@ -5934,7 +5877,7 @@ def _bb_rule_eval(d, i, bull, rule):
         cross_recent = cross_ago is not None and cross_ago <= int(getattr(config, "BB_ANY_MACD_CROSS_AGE", 2))
         vol_real = vol_ratio is not None and vol_ratio > float(getattr(config, "BB_VOL_VS_PREV_MIN", 1.0))
         any_ok = bool(rsi_ok or cross_recent or vol_real)
-        ok = not ((rule.get("outside_must", True) and not out_ok) or (rule.get("move_must", True) and not move_ok) or (rule.get("rsi_must") and not rsi_ok) or (rule.get("macd_must") and not macd_ok)
+        ok = not ((not out_ok) or (not move_ok) or (rule.get("rsi_must") and not rsi_ok) or (rule.get("macd_must") and not macd_ok)
                   or (rule.get("vol_must") and not vol_ok) or (rule.get("same_color") and not same_ok)
                   or (rule.get("any_one") and not any_ok))
         return {"ok": ok, "wick_ok": wick <= float(rule.get("wick_max", 20)) + 1e-9, "wick_pct": wick, "outside_pct": out_pct, "outside_ok": out_ok,
@@ -5953,8 +5896,7 @@ def _bb_signal(d, i, bull, rule, name=""):
     outside the band and is solid - alerts instead (back-to-back two candles only). A candle that follows an already-outside
     candle for any other reason never alerts (only the first outside candle counts)."""
     cur = _bb_rule_eval(d, i, bull, rule)
-    _wk = lambda c: c["wick_ok"] or (rule.get("wick_must", True) is False)   # wick_must False = wick is information only
-    if cur and (not cur["ok"] or not _wk(cur)) and i >= len(d) - 2:
+    if cur and (not cur["ok"] or not cur["wick_ok"]) and i >= len(d) - 2:
         # DIAGNOSTIC (2026-11-27): a latest candle closed outside the band but no alert - say exactly which MUST failed
         try:
             why = []
@@ -5972,12 +5914,12 @@ def _bb_signal(d, i, bull, rule, name=""):
                 why.append("MACD cross / RSI / volume - ekta-o fulfil nei")
             if rule.get("same_color") and not cur["same_ok"]:
                 why.append("previous candle not same colour")
-            if not _wk(cur):
+            if not cur["wick_ok"]:
                 why.append(f"wick {cur['wick_pct']:.0f}%")
             print(f"BBSKIP {name} {str(d.iloc[i]['timestamp'])[:16]} {'BULL' if bull else 'BEAR'} closed outside band, NO ALERT: " + "; ".join(why), flush=True)
         except Exception:
             pass
-    if not cur or not cur["ok"] or not _wk(cur):
+    if not cur or not cur["ok"] or not cur["wick_ok"]:
         return None
     _q = int(getattr(config, "BB_QUIET_CANDLES", 4))   # none of the previous _q candles may have closed outside the band
     def _quiet(last):
@@ -5986,7 +5928,7 @@ def _bb_signal(d, i, bull, rule, name=""):
         return cur                                   # first candle outside the band (and quiet before it)
     if (getattr(config, "BB_NEXT_CANDLE_IF_WICK", True) and i >= 2 and _quiet(i - 2)):
         pv = _bb_rule_eval(d, i - 1, bull, rule)
-        if pv and pv["ok"] and not _wk(pv):    # previous candle failed ONLY because of its wick
+        if pv and pv["ok"] and not pv["wick_ok"]:    # previous candle failed ONLY because of its wick
             cur["after_wick"] = True
             return cur
     return None
@@ -6919,10 +6861,10 @@ def send_bb_summary(hits, now_ist, kind):
             if _ob:   # ORB 15m: the alert candle's close vs the 09:15-09:30 range (information, shown on top)
                 _hi, _lo = _ob["hi"], _ob["lo"]
                 if bull:
-                    top += (f"\n\u2705 \U0001F680 ORB 15m{' (must)' if getattr(config, 'ORB10_MUST', False) else ' (info)'}: high {_hi:g} er upore" if h["close"] > _hi
+                    top += (f"\n\u2705 \U0001F680 ORB 15m (must): high {_hi:g} er upore" if h["close"] > _hi
                             else f"\n\u274C \U0001F680 ORB 15m: high {_hi:g} er {'bhetore' if h['close'] >= _lo else 'niche'} (range {_lo:g}\u2013{_hi:g})")
                 else:
-                    top += (f"\n\u2705 \U0001F680 ORB 15m{' (must)' if getattr(config, 'ORB10_MUST', False) else ' (info)'}: low {_lo:g} er niche" if h["close"] < _lo
+                    top += (f"\n\u2705 \U0001F680 ORB 15m (must): low {_lo:g} er niche" if h["close"] < _lo
                             else f"\n\u274C \U0001F680 ORB 15m: low {_lo:g} er {'bhetore' if h['close'] <= _hi else 'upore'} (range {_lo:g}\u2013{_hi:g})")
             _vw = h.get("vwap")
             if _vw:   # does the alert candle sit on the right side of VWAP (support for bullish, resistance for bearish)?
@@ -6980,9 +6922,9 @@ def send_bb_summary(hits, now_ist, kind):
             if h.get("mode") == "reversal":
                 body.append(f"\u2796 Candle move {h['move_pct']:.2f}% (info)")
             elif h.get("move_pct") is not None and float(getattr(config, "BB_MAX_CANDLE_MOVE_PCT", 0) or 0) > 0:
-                body.append(f"{mk(h.get('move_ok', True))} Candle move {h['move_pct']:.2f}% \u00b7 max {float(getattr(config, 'BB_MAX_CANDLE_MOVE_PCT', 0)):g}%" + (" (must)" if _ru.get("move_must", True) else " (info)"))
+                body.append(f"{mk(h.get('move_ok', True))} Candle move {h['move_pct']:.2f}% \u00b7 max {float(getattr(config, 'BB_MAX_CANDLE_MOVE_PCT', 0)):g}% (must)")
             if h.get("wick_pct") is not None:
-                body.append(f"{mk(h['wick_ok'])} {'Upper' if bull else 'Lower'} wick {h['wick_pct']:.0f}%" + (f" \u00b7 max {_wm:g}% (must)" if (_wm < 100 and _ru.get("wick_must", True)) else (f" \u00b7 limit {_wm:g}% (info)" if _wm < 100 else " (info)")))
+                body.append(f"{mk(h['wick_ok'])} {'Upper' if bull else 'Lower'} wick {h['wick_pct']:.0f}%" + (f" \u00b7 max {_wm:g}% (must)" if _wm < 100 else " (info)"))
             if _ru.get("same_color"):
                 body.append(f"{mk(h.get('same_ok'))} ager candle {'green' if bull else 'red'} (same colour)")
             def _tag(must):

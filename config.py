@@ -1031,7 +1031,7 @@ ALERT_REQUIRE_DAILY_SUPPORT = False
 
 # Monthly RSI filter: True = alert is NOT sent if Monthly RSI is against the direction
 # (bullish needs monthly RSI >= BULL_MIN, bearish needs <= BEAR_MAX). Same 55/45 as the ✅/❌ shown.
-ALERT_REQUIRE_MONTHLY_RSI = True    # 2026-12-08: MACD alert needs Monthly RSI support (bullish >= 60, bearish <= 40)
+ALERT_REQUIRE_MONTHLY_RSI = False   # 2026-11-19: now OPTIONAL (a POINT, see ALERT_MONTHLY_RSI_AS_POINT). True = hard filter again
 
 # True = cash-only (non-F&O) stocks send BULLISH alerts only; F&O stocks send both.
 CASH_STOCKS_BULLISH_ONLY = True
@@ -1049,10 +1049,10 @@ ALERT_REALERT_MIN_IMPROVEMENT = 2
 # Sent by the first run at/after EOD_REPORT_RUN_AFTER (IST, weekdays). SCAN_MODE=eod_report re-sends it.
 EOD_REPORT_ENABLED = True
 EOD_REPORT_RUN_AFTER = "15:40"
-MONTHLY_RSI_BULL_MIN = 60
-MONTHLY_RSI_BEAR_MAX = 40
+MONTHLY_RSI_BULL_MIN = 55
+MONTHLY_RSI_BEAR_MAX = 45
 # True = if Monthly RSI cannot be calculated (new listing / data fetch failed) the alert is also blocked.
-MONTHLY_RSI_BLOCK_IF_MISSING = False   # monthly RSI data na paile alert block hobe na
+MONTHLY_RSI_BLOCK_IF_MISSING = True
 
 # DAILY alert: MACD cross may be up to this many daily candles old (1 = last candle only).
 DAILY_ALERT_CROSS_LOOKBACK = 3
@@ -1325,9 +1325,8 @@ TOP5_SCHEDULE = {"day": "09:00", "15": "09:30", "30": "09:45", "60": "10:17"}   
 
 
 # ---------- 2026-11-24 (v71): BB and MACD are SEPARATE alerts again ----------
-MACD_REQUIRE_BB = False           # 2026-12-09: MACD alert stays separate, no BB condition (was: now ALSO needs the BB condition (current BB rule, see MACD_BB_USE_RULES)
-MACD_BB_USE_RULES = True          # True = BB condition = BB_RULES['stock_15'] (same as the BB alert); False = old BB_CANDLE_OUTSIDE_PCT / same-colour / volume 1.5x check
-BB_ALERT_STOCKS = False           # 2026-12-09: NO separate BB alert for stocks - the MACD alert is the final alert, BB is only information inside it
+MACD_REQUIRE_BB = False           # 15-min MACD alert (score, Monthly/Daily RSI ...) works as before, no Bollinger condition
+BB_ALERT_STOCKS = True            # separate Bollinger alert for F&O + Nifty500 cash stocks
 BB_STANDALONE_COMMODITIES = True  # commodities: separate Bollinger alert too (plus their MACD alert)
 BB_RSI_REQUIRED = True            # RSI >= 70 (bullish) / <= 30 (bearish) is a MUST for STOCKS ...
 BB_RSI_INFO_ONLY_KINDS = ("index", "commodity")   # ... but only information for index / commodity
@@ -1399,8 +1398,8 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 25, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
+    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": True, "vol_must": False, "same_color": False},   # commodity + index, 15-min
     "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
 BB_RSI_UPPER = 65
@@ -1484,10 +1483,10 @@ ORB10_MIN_WINDOW_BARS = 13   # of the 15 one-minute bars of 09:15-09:30
 OPENING_BIAS_LIVE = True
 OPENING_BIAS_ONLY_CHOSEN = True   # the 09:31 Opening-15-min list covers only the 80 chosen stocks + the 10 RSI-summary stocks (90)
 # 2026-11-30: MUST - a stock BB alert needs the candle close beyond the 09:15-09:30 range (bullish above its high, bearish below its low)
-ORB10_MUST = False   # 2026-12-09: info only
+ORB10_MUST = True
 
 # 2026-12-01: tighter BB alert. RSI 69/31 (must), signal-side wick <= 10% of the candle (must, see BB_RULES wick_max), ORB 15 (ORB10_MUST) and VWAP (below) are MUST.
-VWAP_MUST = False   # 2026-12-09: info only
+VWAP_MUST = True
 
 # 2026-12-01: no alert when the alert candle itself already moved this much (open -> close, %): the move is over, entry would be late. 0 = off
 BB_MAX_CANDLE_MOVE_PCT = 2.0
