@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v151  (2026-12-04)"
+BUILD_TAG = "short-v152  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):
@@ -226,8 +226,23 @@ def _bb_line(signal):
         return ""
     bull = signal.get("direction") == "BULLISH"
     ok = lambda v: "\u2705" if v else "\u274C"
-    parts = [f"BB({b.get('std', 1.2):g}) candle {b['outside_pct']:.0f}% {'upper' if bull else 'lower'} band er bahire \u2705",
-             f"ager candle {'green' if bull else 'red'} \u2705"]
+    if b.get("info_only"):   # Bollinger = small INFORMATION line at the bottom of the MACD alert (2026-12-09)
+        _sd = f"BB({b.get('std', 1.2):g})"
+        _o = f"{'upper' if bull else 'lower'} band er bahire close \u2705" + (f" ({b['outside_pct']:.0f}% bahire)" if b.get("outside") and b.get("outside_pct") is not None else "")
+        _r = ("\U0001F504 reversal " + ("BUY (niche theke green, band e dhukeche)" if bull else "SELL (upor theke red, band e dhukeche)") + " \u2705") if b.get("reversal") else ""
+        bits = ([_o] if b.get("outside") else []) + ([_r] if _r else [])
+        if not bits:
+            return f"\u2796 {_sd}: band er bahire close / reversal nei (info)"
+        return f"\U0001F4CA {_sd}: " + " \u00b7 ".join(bits) + " (info)"
+    parts = [f"BB({b.get('std', 1.2):g}) candle {b['outside_pct']:.0f}% {'upper' if bull else 'lower'} band er bahire \u2705"]
+    if b.get("rule_mode"):
+        if b.get("wick_pct") is not None:
+            parts.append(f"wick {b['wick_pct']:.0f}% \u2705")
+        _ca = b.get("macd_cross_ago")
+        if _ca is not None:
+            parts.append("MACD cross " + ("ei candle e" if _ca == 0 else f"{_ca} candle age") + " \u2705")
+    else:
+        parts.append(f"ager candle {'green' if bull else 'red'} \u2705")
     if b.get("vol_ratio") is not None:
         parts.append(f"Vol {b['vol_ratio']:.1f}x \u2705")
     if b.get("rsi") is not None:
@@ -304,20 +319,23 @@ def _build_compact_alert_text(signal, parts=False):
     dp, avg_d = signal.get("delivery_pct"), signal.get("delivery_avg_1m")
     rows = []
     _bbl = _bb_line(signal)
-    if _bbl:
-        rows.append(_bbl)
+    if _bbl and not (signal.get("bb_info") or {}).get("info_only"):
+        rows.append(_bbl)      # BB as a real condition: top of the tap block; BB as information: small line at the bottom
     _ot = signal.get("option_text")
     if _ot:
         rows.append(_ot)
 
     # 0) DAILY / MONTHLY RSI (one short row)
     _bull = direction == "BULLISH"
-    def _rsi_ok(v):
+    import config as _cfg
+    def _rsi_ok(v, monthly=False):
+        if monthly:   # same 60/40 as the Monthly-RSI must (config.MONTHLY_RSI_BULL_MIN / BEAR_MAX)
+            return (v >= float(getattr(_cfg, "MONTHLY_RSI_BULL_MIN", 55))) if _bull else (v <= float(getattr(_cfg, "MONTHLY_RSI_BEAR_MAX", 45)))
         return (v >= 55) if _bull else (v <= 45)
     _rp = []
     _m = signal.get("monthly_rsi") or {}
     if _m.get("rsi") is not None:
-        _rp.append(f"Monthly {'✅' if _rsi_ok(_m['rsi']) else '❌'} {_m['rsi']}")
+        _rp.append(f"Monthly {'✅' if _rsi_ok(_m['rsi'], True) else '❌'} {_m['rsi']}")
     _d = signal.get("daily_support") or {}
     if _d.get("rsi") is not None:
         _rp.append(f"Daily {'✅' if _rsi_ok(_d['rsi']) else '❌'} {_d['rsi']}")
@@ -403,6 +421,9 @@ def _build_compact_alert_text(signal, parts=False):
         line = _position_line("1st 15-min", f15, direction, close, kind="day").strip()
         if line:
             rows.append(line)
+
+    if _bbl and (signal.get("bb_info") or {}).get("info_only"):
+        rows.append(_bbl)
 
     # 8) MACD / RSI (last row inside the tap block)
     if macd_rsi_line:
