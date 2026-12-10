@@ -2974,8 +2974,6 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                 # Signal STRENGTH (2026-10-21, "false signal na ase") — counts how many
                 # independent confirmations agree with the cross; weak ones are dropped
                 # (not marked alerted). config.ALERT_MIN_STRENGTH_RATIO = 0 sends all.
-                if not getattr(config, "MACD_REQUIRE_BB", True):
-                    _macd_bb_info(signal, df15, now_ist, levels)       # BB info first, so it can count as a (non-blocking) score point
                 signal["strength"] = compute_alert_strength(signal)
                 if signal["strength"]["mandatory_failed"] or not signal["strength"]["meets_min"] or _daily_support_blocks(signal) or _macd_bb_blocks(signal, df15, now_ist, levels):
                     print(f"[strength] {symbol} {signal['direction']} {signal['candle_time']} skipped "
@@ -3770,8 +3768,6 @@ def run_nifty500_scan(now_ist):
                 # Signal STRENGTH (2026-10-21, "false signal na ase") — counts how many
                 # independent confirmations agree with the cross; weak ones are dropped
                 # (not marked alerted). config.ALERT_MIN_STRENGTH_RATIO = 0 sends all.
-                if not getattr(config, "MACD_REQUIRE_BB", True):
-                    _macd_bb_info(signal, df15, now_ist, levels)       # BB info first, so it can count as a (non-blocking) score point
                 signal["strength"] = compute_alert_strength(signal)
                 if signal["strength"]["mandatory_failed"] or not signal["strength"]["meets_min"] or _daily_support_blocks(signal) or _macd_bb_blocks(signal, df15, now_ist, levels):
                     print(f"[strength] {symbol} {signal['direction']} {signal['candle_time']} skipped "
@@ -5691,8 +5687,7 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
     message (RSI and R1/S1 are INFORMATION only). Missing data never crashes; too little data = blocked."""
     try:
         if not getattr(config, "MACD_REQUIRE_BB", True):
-            if "bb_info" not in signal:
-                _macd_bb_info(signal, df15, now_ist, levels)   # 2026-12-09: Bollinger shown as INFORMATION on the MACD alert, never blocks
+            _macd_bb_info(signal, df15, now_ist, levels)   # 2026-12-09: Bollinger shown as INFORMATION on the MACD alert, never blocks
             return False
         d = _bb_eval(df15)
         if d is None:
@@ -6291,26 +6286,6 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                 if not colour_ok:
                     print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: candle {'green' if bull else 'red'} nay", flush=True)
                     continue
-                _nfull = int(getattr(config, "BB2_PREV_FULL_OUTSIDE", 0) or 0)
-                if _nfull > 0 and std is None:
-                    # 2026-12-09: the previous N candles must have been 100% OUTSIDE the band (whole candle, wick included: low above
-                    # the upper band for a SELL from the top, high below the lower band for a BUY from the bottom)
-                    _bad, _nok = [], 0
-                    for _k in range(1, _nfull + 1):
-                        _j = i - _k
-                        if _j < 0 or pd.isna(up2.iloc[_j]):
-                            _bad.append(f"-{_k}: data nei")
-                            continue
-                        _full = (float(d.iloc[_j]["high"]) < float(lo2.iloc[_j])) if bull else (float(d.iloc[_j]["low"]) > float(up2.iloc[_j]))
-                        if _full:
-                            _nok += 1
-                        else:
-                            _bad.append(f"-{_k} ({str(d.iloc[_j]['timestamp'])[11:16]}) 100% baire noy")
-                    # "any": at least ONE of the previous N candles 100% outside (default); "all": every one of them
-                    _need = _nfull if str(getattr(config, "BB2_PREV_FULL_MODE", "any")).lower() == "all" else 1
-                    if _nok < _need:
-                        print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: ager {_nfull} candle er moddhe {_need} ta 100% band er baire thakte hobe - " + "; ".join(_bad), flush=True)
-                        continue
                 if state.already_alerted(saved_state, f"{symbol}::{tag}{_sfx}", direction, ct):
                     continue
                 any3 = None

@@ -167,7 +167,7 @@ MIN_EMA_CROSS_GAP_PCT = 0.05
 # instead of silently disappearing. Each candle already alerted is
 # never re-sent (see state.py). Still used by the unused/dormant
 # check_signals_15min() — kept for reference.
-CROSS_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD alert only for a cross in the last 2 closed candles
+CROSS_LOOKBACK_CANDLES = 5
 
 # ---------- 75-min = PRIMARY/ALERTING timeframe ----------
 # 75-min is what decides whether/when an alert fires; the EMA9/50
@@ -181,7 +181,7 @@ CROSS_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD alert only for a cross in the la
 # it can never cause a duplicate alert, since state.already_alerted
 # dedupes strictly on (symbol, direction, exact candle_time) regardless
 # of how many past candles get re-scanned.
-PRIMARY_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD cross must be in the last 2 closed candles (was 6)
+PRIMARY_LOOKBACK_CANDLES = 6
 
 # How many trailing 15-min candles the informational context block
 # (strategy.get_3min_trend_info, called on df15 — per request,
@@ -201,7 +201,7 @@ INFO_3MIN_LOOKBACK_CANDLES = 5
 # trailing CLOSED 15-min candles are re-checked on every run (catch-up
 # window, same idea as PRIMARY_LOOKBACK_CANDLES below but for the
 # index's 15-min alert specifically).
-INDEX_ALERT_LOOKBACK_CANDLES = 2  # 2026-12-10: last 2 closed 15-min candles (was 8)
+INDEX_ALERT_LOOKBACK_CANDLES = 8  # 8 x 15-min = 120 min lookback
 # (safety buffer for the dedicated index-only cron job — covers
 # several missed/delayed runs, not just the exact interval gap)
 
@@ -1579,12 +1579,3 @@ BACKTEST_COST_PER_TRADE = 60    # brokerage + charges + slippage guess, Rs per r
 OI_ACTIVITY_ENABLED = True
 OI_ACTIVITY_RANGE_PCT = 5.0     # strikes within +-5% of spot are summed
 BB_CONSOL_INDEX = True          # consolidation break-out info line for Nifty / Sensex too
-
-# 2026-12-09: BB reversal alert fires only if the previous N candles were 100% OUTSIDE the band (whole candle incl. wick: low above the upper
-# band for a SELL from the top, high below the lower band for a BUY from the bottom) and this candle closes back inside. 0 = old rule.
-BB2_PREV_FULL_OUTSIDE = 2
-BB2_PREV_FULL_MODE = "any"     # "any" = ager 2 candle er moddhe jekono ekta 100% baire thakle hobe; "all" = duto-i
-
-# 2026-12-10: Bollinger (band er baire close / reversal) counts as +1 point in the alert score (passed/total) but never blocks:
-# the alert gate (ALERT_MIN_CHECKS_PASSED of ALERT_FULL_CHECK_COUNT) ignores this point.
-ALERT_BB_AS_POINT = True
