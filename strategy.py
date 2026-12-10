@@ -1118,6 +1118,13 @@ def compute_alert_strength(signal):
             add("daily_rsi", "Daily RSI " + (f">= {config.ALERT_STRONG_RSI_BULLISH}" if bull else f"<= {config.ALERT_STRONG_RSI_BEARISH}"),
                 bool(ds.get("rsi_ok")))
 
+    # Bollinger as an EXTRA POINT (2026-12-10): a candle (signal candle or the 2 before) closed outside the BB band in the signal
+    # direction, or the signal candle is a BB reversal. It shows in the score (passed/total) but is NOT counted for the alert gate
+    # (meets_min uses only the other checks), so it never blocks.
+    _bbi = signal.get("bb_info")
+    if getattr(config, "ALERT_BB_AS_POINT", True) and _bbi and _bbi.get("info_only"):
+        add("bb", "BB band er baire close / reversal", bool(_bbi.get("outside") or _bbi.get("reversal")))
+
     others = [(n, ok, w) for (n, ok, w), k in zip(checks, keys) if k not in mandatory]
     others_total = sum(w for _, _, w in others)
     others_passed = sum(w for _, ok, w in others if ok)
@@ -1130,8 +1137,10 @@ def compute_alert_strength(signal):
     # ALERT_FULL_CHECK_COUNT checks. When some data is missing (index/commodity
     # have no delivery/volume avg) the bar is scaled down in proportion.
     full = max(1, int(getattr(config, "ALERT_FULL_CHECK_COUNT", 9)))
-    need = math.ceil(getattr(config, "ALERT_MIN_CHECKS_PASSED", 7) * total / full - 1e-9) if total else 0
-    meets_min = passed >= need
+    g_total = sum(w for (n, ok, w), k in zip(checks, keys) if k != "bb")      # the BB point is excluded from the gate
+    g_passed = sum(w for (n, ok, w), k in zip(checks, keys) if k != "bb" and ok)
+    need = math.ceil(getattr(config, "ALERT_MIN_CHECKS_PASSED", 7) * g_total / full - 1e-9) if g_total else 0
+    meets_min = g_passed >= need
     return {"passed": passed, "need": need, "meets_min": meets_min, "total": total, "ratio": round(ratio, 2), "label": label,
             "checks": checks, "mandatory_failed": mandatory_failed,
             "others_passed": others_passed, "others_total": others_total,
