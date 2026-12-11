@@ -1065,7 +1065,7 @@ def compute_alert_strength(signal):
     # volume first (2026-10-22 — "volume sobar opre")
     pdv, avg_v = signal.get("prev_day_volume"), signal.get("volume_avg_1m")
     if pdv is not None and avg_v:
-        add("volume", "Last-day volume > " + str(signal.get("vol_avg_label") or "20D avg"), pdv > avg_v)
+        add("volume", "Last-day volume > 20D avg", pdv > avg_v)
 
     ml = signal.get("macd_line")
     if ml is not None:

@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v156  (2026-12-04)"
+BUILD_TAG = "short-v154  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):
@@ -235,21 +235,8 @@ def _bb_line(signal):
             return f"\u2796 {_sd}: band er bahire close / reversal nei (info)"
         return f"\U0001F4CA {_sd}: " + " \u00b7 ".join(bits) + " (info)"
     parts = [f"BB({b.get('std', 1.2):g}) candle {b['outside_pct']:.0f}% {'upper' if bull else 'lower'} band er bahire \u2705"]
-    if b.get("gate_only"):      # Bollinger is a MUST on the MACD alert; the candle STYLE (colour, body, wick, RSI, volume) is information
-        _st = b.get("style") or {}
-        _x = []
-        if _st:
-            _x.append(f"{_st['color']} candle")
-            _x.append(f"body {_st['body_pct']:.0f}%")
-            _w = _st["up_wick_pct"] if bull else _st["lo_wick_pct"]
-            _x.append(f"{'upper' if bull else 'lower'} wick {_w:.0f}%")
-        if b.get("rsi") is not None:
-            _x.append(f"RSI {b['rsi']:.0f}")
-        if b.get("vol_ratio") is not None:
-            _x.append(f"Vol {b['vol_ratio']:.1f}x")
-        if _st and _st.get("reversal_next") is not None:
-            _x.append("reversal " + ("hoyeche" if _st["reversal_next"] else "nei"))
-        return " \u00b7 ".join(parts) + " (must)" + ("\n\U0001F56F BB candle style: " + " \u00b7 ".join(_x) + " (info)" if _x else "")
+    if b.get("gate_only"):      # Bollinger is a MUST on the MACD alert: only "closed outside the band" is shown as the condition
+        return " \u00b7 ".join(parts) + " (must)"
     if b.get("rule_mode"):
         if b.get("wick_pct") is not None:
             parts.append(f"wick {b['wick_pct']:.0f}% \u2705")
@@ -399,7 +386,7 @@ def _build_compact_alert_text(signal, parts=False):
             bits.append(f"Deliv {dp}% ({cmp_d})")
         both = [mark("Last-day volume"), mark("Last-day delivery")]
         icon = "❌ " if "❌ " in both else ("✅ " if "✅ " in both else "➖ ")
-        rows.append(f"{icon}<b>Last day:</b> " + " · ".join(bits) + " vs " + str(signal.get("vol_avg_label") or "20D avg"))
+        rows.append(f"{icon}<b>Last day:</b> " + " · ".join(bits) + " vs 20D avg")
 
     # 4) EMA 9/20 (15-min)
     e15 = signal.get("ema920_15")

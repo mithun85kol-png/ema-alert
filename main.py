@@ -1331,12 +1331,6 @@ def build_momentum_volume_data(watchlist):
             volume_avg_1m = sum(day["volume"] for day in lookback_window) / len(lookback_window)
 
             prev_day_volume = history[-1]["volume"]
-            # 2026-12-11: average DAILY volume of the N trading days BEFORE the previous day ("last week" = 5), for the last-day volume check
-            _nvd = int(getattr(config, "ALERT_VOLUME_AVG_DAYS", 0) or 0)
-            volume_avg_week = None
-            if _nvd > 0 and len(history) >= _nvd + 1:
-                _wk = history[-(_nvd + 1):-1]
-                volume_avg_week = sum(day["volume"] for day in _wk) / len(_wk)
             volume_5day_ago = None
             if len(history) >= VOLUME_SPIKE_LOOKBACK_TRADING_DAYS + 1:
                 volume_5day_ago = history[-(VOLUME_SPIKE_LOOKBACK_TRADING_DAYS + 1)]["volume"]
@@ -1383,7 +1377,6 @@ def build_momentum_volume_data(watchlist):
                 "prev_day_volume": prev_day_volume,
                 "volume_5day_ago": volume_5day_ago,
                 "volume_avg_1m": volume_avg_1m,
-                "volume_avg_week": volume_avg_week,
                 "ema_cross": ema_cross,
                 "multi_month_highs": multi_month_highs,
                 "consolidation_window": consolidation_window,
@@ -2767,10 +2760,6 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                     if mv.get("volume_avg_1m"):
                         signal["prev_day_volume"] = mv["prev_day_volume"]
                         signal["volume_avg_1m"] = mv["volume_avg_1m"]
-                        signal["vol_avg_label"] = "20D avg"
-                        if mv.get("volume_avg_week"):      # 2026-12-11: compare with the last N-day (week) average instead of 20D
-                            signal["volume_avg_1m"] = mv["volume_avg_week"]
-                            signal["vol_avg_label"] = f"{int(config.ALERT_VOLUME_AVG_DAYS)}D avg"
                     if mv["volume_5day_ago"] is not None:
                         signal["volume_spike"] = mv["prev_day_volume"] > mv["volume_5day_ago"]
                         # Volume Spike % (added, per request, 2026-08-27
@@ -3668,10 +3657,6 @@ def run_nifty500_scan(now_ist):
                     if mv.get("volume_avg_1m"):
                         signal["prev_day_volume"] = mv["prev_day_volume"]
                         signal["volume_avg_1m"] = mv["volume_avg_1m"]
-                        signal["vol_avg_label"] = "20D avg"
-                        if mv.get("volume_avg_week"):      # 2026-12-11: compare with the last N-day (week) average instead of 20D
-                            signal["volume_avg_1m"] = mv["volume_avg_week"]
-                            signal["vol_avg_label"] = f"{int(config.ALERT_VOLUME_AVG_DAYS)}D avg"
                     if mv["volume_5day_ago"] is not None:
                         signal["volume_spike"] = mv["prev_day_volume"] > mv["volume_5day_ago"]
                         # Volume Spike % — see the matching comment in
@@ -5700,27 +5685,6 @@ def _macd_bb_info(signal, df15, now_ist, levels=None):
         print(f"[bb-info] failed for {signal.get('symbol')}: {e}", flush=True)
 
 
-def _bb_candle_style(d, i, bull):
-    """INFORMATION: shape of the BB candle - colour, body % of range, upper / lower wick % of range, and whether the candle after it
-    (if any) is a reversal. Never raises."""
-    try:
-        r = d.iloc[i]
-        o, h, l, c = float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])
-        rng = max(h - l, 1e-9)
-        out = {"color": "green" if c >= o else "red", "body_pct": abs(c - o) / rng * 100.0,
-               "up_wick_pct": (h - max(o, c)) / rng * 100.0, "lo_wick_pct": (min(o, c) - l) / rng * 100.0}
-        out["reversal_next"] = None
-        if i + 1 < len(d):
-            n = d.iloc[i + 1]
-            band = n["bb_up"] if bull else n["bb_lo"]
-            if not pd.isna(band):
-                nc, no = float(n["close"]), float(n["open"])
-                out["reversal_next"] = bool((nc <= float(band) and nc < no) if bull else (nc >= float(band) and nc > no))
-        return out
-    except Exception:
-        return None
-
-
 def _macd_bb_blocks(signal, df15, now_ist, levels=None):
     """True (= block the MACD alert) when MACD_REQUIRE_BB is on and no Bollinger-qualified candle exists among the
     last MACD_BB_LOOKBACK closed candles up to the signal candle. On success signal['bb_info'] is filled for the
@@ -5754,8 +5718,7 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
                 if ev and ev.get("ok") and (ev.get("wick_ok") or _rl.get("wick_must", True) is False):
                     hit = {"candle_time": ev["candle_time"], "outside_pct": ev["outside_pct"], "band": float(d.iloc[i]["bb_up"] if bull else d.iloc[i]["bb_lo"]),
                            "vol_ratio": ev.get("vol_ratio"), "wick_pct": ev.get("wick_pct"), "macd_cross_ago": ev.get("macd_cross_ago"),
-                           "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True, "gate_only": True,
-                           "style": _bb_candle_style(d, i, bull)}
+                           "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True, "gate_only": True}
             else:
                 hit = _bb_candle_check(d, i, bull)
             if hit:
