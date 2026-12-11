@@ -2985,6 +2985,7 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                 # Signal STRENGTH (2026-10-21, "false signal na ase") — counts how many
                 # independent confirmations agree with the cross; weak ones are dropped
                 # (not marked alerted). config.ALERT_MIN_STRENGTH_RATIO = 0 sends all.
+                _catchup_refresh(signal, df15)                         # 2026-12-11: MACD cross older than the latest candle -> VWAP / close as of NOW
                 if not getattr(config, "MACD_REQUIRE_BB", True):
                     _macd_bb_info(signal, df15, now_ist, levels)       # BB info first, so it can count as a (non-blocking) score point
                 signal["strength"] = compute_alert_strength(signal)
@@ -3785,6 +3786,7 @@ def run_nifty500_scan(now_ist):
                 # Signal STRENGTH (2026-10-21, "false signal na ase") — counts how many
                 # independent confirmations agree with the cross; weak ones are dropped
                 # (not marked alerted). config.ALERT_MIN_STRENGTH_RATIO = 0 sends all.
+                _catchup_refresh(signal, df15)                         # 2026-12-11: MACD cross older than the latest candle -> VWAP / close as of NOW
                 if not getattr(config, "MACD_REQUIRE_BB", True):
                     _macd_bb_info(signal, df15, now_ist, levels)       # BB info first, so it can count as a (non-blocking) score point
                 signal["strength"] = compute_alert_strength(signal)
@@ -5700,6 +5702,41 @@ def _macd_bb_info(signal, df15, now_ist, levels=None):
         print(f"[bb-info] failed for {signal.get('symbol')}: {e}", flush=True)
 
 
+def _catchup_refresh(signal, df15):
+    """MACD cross happened earlier than the latest closed candle (cross first, BB break-out later). The alert is for NOW, so the
+    'VWAP side' check and the close / day-change shown use the LATEST closed candle, and the cross age is recorded.
+    signal['candle_time'] (the cross candle) is NOT changed - it is the de-dup key, so one alert per cross. Never raises."""
+    try:
+        ct = str(signal["candle_time"])
+        idx = df15.index[df15["timestamp"].astype(str) <= ct]
+        if len(idx) == 0:
+            return
+        pos = df15.index.get_loc(int(idx[-1]))
+        last = len(df15) - 1
+        if pos >= last:
+            return
+        signal["cross_ago"] = last - pos
+        signal["cross_time"] = str(df15.iloc[pos]["timestamp"])[11:16]
+        signal["now_time"] = str(df15.iloc[last]["timestamp"])[11:16]
+        import strategy as _stg
+        v = _stg._compute_vwap_at(df15, last)
+        px = float(df15.iloc[last]["close"])
+        if v is not None and v > 0:
+            signal["vwap_note"] = ("Above VWAP" if px >= v else "Below VWAP") + f" ({(px - v) / v * 100:+.2f}%)"
+        if last >= 1:      # candle volume vs the previous candle, as of the LATEST candle (alert candle)
+            _pv, _lv = float(df15.iloc[last - 1]["volume"]), float(df15.iloc[last]["volume"])
+            if _pv > 0:
+                signal["vol_change_pct"] = round((_lv - _pv) / _pv * 100.0, 1)
+            signal["volume"] = int(_lv)
+        old_c, old_p = signal.get("close"), signal.get("day_change_pct")
+        if old_c and old_p is not None:
+            pc = float(old_c) / (1.0 + float(old_p) / 100.0)
+            signal["day_change_pct"] = round((px / pc - 1.0) * 100.0, 2)
+        signal["close"] = round(px, 2)
+    except Exception as e:
+        print(f"[catchup] failed for {signal.get('symbol')}: {e}", flush=True)
+
+
 def _bb_candle_style(d, i, bull):
     """INFORMATION: shape of the BB candle - colour, body % of range, upper / lower wick % of range, and whether the candle after it
     (if any) is a reversal. Never raises."""
@@ -5742,7 +5779,12 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
         last = int(idx[-1])
         look = max(1, int(getattr(config, "MACD_BB_LOOKBACK", 3)))
         hit = None
-        for i in range(last, max(last - look, 0), -1):
+        latest = len(d) - 1
+        if latest > last:      # 2026-12-11: cross is OLDER than the latest candle -> the BB break-out must be on the LATEST candle (cross first, BB later)
+            _scan = [latest]
+        else:                  # cross on the latest candle -> BB close outside on it or the 2 before it (BB first / together)
+            _scan = list(range(last, max(last - look, 0), -1))
+        for i in _scan:
             if getattr(config, "MACD_BB_USE_RULES", True):
                 # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
                 # green/red close outside the band, outside %, wick, RSI 65/35, MACD cross, ...) on the signal candle or the 2 before it
@@ -5755,7 +5797,9 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
                     hit = {"candle_time": ev["candle_time"], "outside_pct": ev["outside_pct"], "band": float(d.iloc[i]["bb_up"] if bull else d.iloc[i]["bb_lo"]),
                            "vol_ratio": ev.get("vol_ratio"), "wick_pct": ev.get("wick_pct"), "macd_cross_ago": ev.get("macd_cross_ago"),
                            "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True, "gate_only": True,
-                           "style": _bb_candle_style(d, i, bull)}
+                           "style": _bb_candle_style(d, i, bull),
+                           "cross_note": (f"\U0001F501 MACD cross {signal['cross_time']} e hoyechhe ({signal['cross_ago']} candle age), BB breakout ei candle e ({signal['now_time']})"
+                                          if signal.get("cross_ago") else None)}
             else:
                 hit = _bb_candle_check(d, i, bull)
             if hit:

@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v156  (2026-12-04)"
+BUILD_TAG = "short-v159  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):
@@ -249,7 +249,7 @@ def _bb_line(signal):
             _x.append(f"Vol {b['vol_ratio']:.1f}x")
         if _st and _st.get("reversal_next") is not None:
             _x.append("reversal " + ("hoyeche" if _st["reversal_next"] else "nei"))
-        return " \u00b7 ".join(parts) + " (must)" + ("\n\U0001F56F BB candle style: " + " \u00b7 ".join(_x) + " (info)" if _x else "")
+        return (b["cross_note"] + "\n" if b.get("cross_note") else "") + " \u00b7 ".join(parts) + " (must)" + ("\n\U0001F56F BB candle style: " + " \u00b7 ".join(_x) + " (info)" if _x else "")
     if b.get("rule_mode"):
         if b.get("wick_pct") is not None:
             parts.append(f"wick {b['wick_pct']:.0f}% \u2705")

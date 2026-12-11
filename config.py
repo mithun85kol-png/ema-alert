@@ -167,7 +167,7 @@ MIN_EMA_CROSS_GAP_PCT = 0.05
 # instead of silently disappearing. Each candle already alerted is
 # never re-sent (see state.py). Still used by the unused/dormant
 # check_signals_15min() — kept for reference.
-CROSS_LOOKBACK_CANDLES = 1   # 2026-12-11: MACD cross must be on the LAST closed candle
+CROSS_LOOKBACK_CANDLES = 2
 
 # ---------- 75-min = PRIMARY/ALERTING timeframe ----------
 # 75-min is what decides whether/when an alert fires; the EMA9/50
@@ -181,7 +181,7 @@ CROSS_LOOKBACK_CANDLES = 1   # 2026-12-11: MACD cross must be on the LAST closed
 # it can never cause a duplicate alert, since state.already_alerted
 # dedupes strictly on (symbol, direction, exact candle_time) regardless
 # of how many past candles get re-scanned.
-PRIMARY_LOOKBACK_CANDLES = 1   # 2026-12-11: MACD cross must be on the LAST closed candle (was 2)
+PRIMARY_LOOKBACK_CANDLES = 2   # 2026-12-11: MACD cross in the last 2 closed candles (cross candle + the one after it)
 
 # How many trailing 15-min candles the informational context block
 # (strategy.get_3min_trend_info, called on df15 — per request,
@@ -201,7 +201,7 @@ INFO_3MIN_LOOKBACK_CANDLES = 5
 # trailing CLOSED 15-min candles are re-checked on every run (catch-up
 # window, same idea as PRIMARY_LOOKBACK_CANDLES below but for the
 # index's 15-min alert specifically).
-INDEX_ALERT_LOOKBACK_CANDLES = 1  # 2026-12-11: last closed 15-min candle only
+INDEX_ALERT_LOOKBACK_CANDLES = 2
 # (safety buffer for the dedicated index-only cron job — covers
 # several missed/delayed runs, not just the exact interval gap)
 
@@ -976,7 +976,7 @@ ALERT_STRENGTH_WEIGHTS = {
 # These checks MUST pass or no alert is sent, whatever the other points add up to
 # (per request 2026-10-21 — "MACD RSI lagbei"). A check whose data is missing never blocks.
 # Keys are the ALERT_STRENGTH_WEIGHTS keys. Set to () to make everything points-only.
-ALERT_MANDATORY_CHECKS = ("volume", "vwap")   # 2026-12-11: MACD cross (trigger) + BB baire close (MACD_REQUIRE_BB) + last-day volume + VWAP side are the MUSTs; macd_zero / first30 are score points only
+ALERT_MANDATORY_CHECKS = ("candle_volume", "vwap")   # 2026-12-11: MUSTs besides the MACD cross + BB close outside: ALERT candle volume > previous candle volume, and VWAP side. Everything else (last-day volume, macd_zero, first30, ...) is a score point only
 # Alert rule (2026-10-21, "MACD must ar nicher mot 50% match korle alert asbe"):
 # the MACD check is mandatory; of ALL THE OTHER checks (RSI, 75-min EMA50, VWAP,
 # 1st 15-min, last-day volume, last-day delivery, candle volume — only those whose
@@ -1590,4 +1590,4 @@ BB2_PREV_FULL_MODE = "any"     # "any" = ager 2 candle er moddhe jekono ekta 100
 ALERT_BB_AS_POINT = True
 
 # 2026-12-11: last-day volume must beat the average DAILY volume of the N trading days before it (5 = last week). 0 = old 20-day average.
-ALERT_VOLUME_AVG_DAYS = 5
+ALERT_VOLUME_AVG_DAYS = 0   # 2026-12-11: 5-day average dropped (0 = last-day volume vs 20D avg, info/score point only)
