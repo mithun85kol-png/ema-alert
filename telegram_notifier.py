@@ -235,6 +235,8 @@ def _bb_line(signal):
             return f"\u2796 {_sd}: band er bahire close / reversal nei (info)"
         return f"\U0001F4CA {_sd}: " + " \u00b7 ".join(bits) + " (info)"
     parts = [f"BB({b.get('std', 1.2):g}) candle {b['outside_pct']:.0f}% {'upper' if bull else 'lower'} band er bahire \u2705"]
+    if b.get("gate_only"):      # Bollinger is a MUST on the MACD alert: only "closed outside the band" is shown as the condition
+        return " \u00b7 ".join(parts) + " (must)"
     if b.get("rule_mode"):
         if b.get("wick_pct") is not None:
             parts.append(f"wick {b['wick_pct']:.0f}% \u2705")

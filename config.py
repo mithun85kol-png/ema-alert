@@ -167,7 +167,7 @@ MIN_EMA_CROSS_GAP_PCT = 0.05
 # instead of silently disappearing. Each candle already alerted is
 # never re-sent (see state.py). Still used by the unused/dormant
 # check_signals_15min() — kept for reference.
-CROSS_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD alert only for a cross in the last 2 closed candles
+CROSS_LOOKBACK_CANDLES = 1   # 2026-12-11: MACD cross must be on the LAST closed candle
 
 # ---------- 75-min = PRIMARY/ALERTING timeframe ----------
 # 75-min is what decides whether/when an alert fires; the EMA9/50
@@ -181,7 +181,7 @@ CROSS_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD alert only for a cross in the la
 # it can never cause a duplicate alert, since state.already_alerted
 # dedupes strictly on (symbol, direction, exact candle_time) regardless
 # of how many past candles get re-scanned.
-PRIMARY_LOOKBACK_CANDLES = 2   # 2026-12-10: MACD cross must be in the last 2 closed candles (was 6)
+PRIMARY_LOOKBACK_CANDLES = 1   # 2026-12-11: MACD cross must be on the LAST closed candle (was 2)
 
 # How many trailing 15-min candles the informational context block
 # (strategy.get_3min_trend_info, called on df15 — per request,
@@ -201,7 +201,7 @@ INFO_3MIN_LOOKBACK_CANDLES = 5
 # trailing CLOSED 15-min candles are re-checked on every run (catch-up
 # window, same idea as PRIMARY_LOOKBACK_CANDLES below but for the
 # index's 15-min alert specifically).
-INDEX_ALERT_LOOKBACK_CANDLES = 2  # 2026-12-10: last 2 closed 15-min candles (was 8)
+INDEX_ALERT_LOOKBACK_CANDLES = 1  # 2026-12-11: last closed 15-min candle only
 # (safety buffer for the dedicated index-only cron job — covers
 # several missed/delayed runs, not just the exact interval gap)
 
@@ -1031,7 +1031,7 @@ ALERT_REQUIRE_DAILY_SUPPORT = False
 
 # Monthly RSI filter: True = alert is NOT sent if Monthly RSI is against the direction
 # (bullish needs monthly RSI >= BULL_MIN, bearish needs <= BEAR_MAX). Same 55/45 as the ✅/❌ shown.
-ALERT_REQUIRE_MONTHLY_RSI = True    # 2026-12-08: MACD alert needs Monthly RSI support (bullish >= 60, bearish <= 40)
+ALERT_REQUIRE_MONTHLY_RSI = False   # 2026-12-11: Monthly RSI is INFORMATION only (tick on the alert, +1 score point), never blocks
 
 # True = cash-only (non-F&O) stocks send BULLISH alerts only; F&O stocks send both.
 CASH_STOCKS_BULLISH_ONLY = True
@@ -1325,7 +1325,7 @@ TOP5_SCHEDULE = {"day": "09:00", "15": "09:30", "30": "09:45", "60": "10:17"}   
 
 
 # ---------- 2026-11-24 (v71): BB and MACD are SEPARATE alerts again ----------
-MACD_REQUIRE_BB = False           # 2026-12-09: MACD alert stays separate, no BB condition (was: now ALSO needs the BB condition (current BB rule, see MACD_BB_USE_RULES)
+MACD_REQUIRE_BB = True            # 2026-12-11: MACD alert needs a candle CLOSED OUTSIDE the BB band (signal candle or the 2 before it; green above upper for BUY, red below lower for SELL); wick/RSI/etc. stay info
 MACD_BB_USE_RULES = True          # True = BB condition = BB_RULES['stock_15'] (same as the BB alert); False = old BB_CANDLE_OUTSIDE_PCT / same-colour / volume 1.5x check
 BB_ALERT_STOCKS = False           # 2026-12-09: NO separate BB alert for stocks - the MACD alert is the final alert, BB is only information inside it
 BB_STANDALONE_COMMODITIES = True  # commodities: separate Bollinger alert too (plus their MACD alert)

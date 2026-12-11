@@ -5710,12 +5710,15 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
             if getattr(config, "MACD_BB_USE_RULES", True):
                 # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
                 # green/red close outside the band, outside %, wick, RSI 65/35, MACD cross, ...) on the signal candle or the 2 before it
-                ev = _bb_rule_eval(d, i, bull, (getattr(config, "BB_RULES", {}) or {}).get("stock_15", {}))
+                _rl = (getattr(config, "BB_RULES", {}) or {}).get("stock_15", {})
+                ev = _bb_rule_eval(d, i, bull, _rl)
                 hit = None
-                if ev and ev.get("ok") and ev.get("wick_ok"):
+                # 2026-12-11: the gate = the BB rule's own MUSTs only (right now: green/red candle CLOSED outside the band); wick / RSI /
+                # MACD cross / volume / outside % are information unless their *_must flag is on in config.BB_RULES
+                if ev and ev.get("ok") and (ev.get("wick_ok") or _rl.get("wick_must", True) is False):
                     hit = {"candle_time": ev["candle_time"], "outside_pct": ev["outside_pct"], "band": float(d.iloc[i]["bb_up"] if bull else d.iloc[i]["bb_lo"]),
                            "vol_ratio": ev.get("vol_ratio"), "wick_pct": ev.get("wick_pct"), "macd_cross_ago": ev.get("macd_cross_ago"),
-                           "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True}
+                           "rsi": ev.get("rsi"), "close": ev["close"], "rule_mode": True, "gate_only": True}
             else:
                 hit = _bb_candle_check(d, i, bull)
             if hit:
