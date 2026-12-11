@@ -976,12 +976,12 @@ ALERT_STRENGTH_WEIGHTS = {
 # These checks MUST pass or no alert is sent, whatever the other points add up to
 # (per request 2026-10-21 — "MACD RSI lagbei"). A check whose data is missing never blocks.
 # Keys are the ALERT_STRENGTH_WEIGHTS keys. Set to () to make everything points-only.
-ALERT_MANDATORY_CHECKS = ("macd_zero", "volume", "vwap", "first30")   # MACD cross (trigger) + MACD side of zero + last-day volume support must hold (2026-10-22). RSI is NOT mandatory — 1 point. Missing data never blocks.
+ALERT_MANDATORY_CHECKS = ("volume", "vwap")   # 2026-12-11: MACD cross (trigger) + BB baire close (MACD_REQUIRE_BB) + last-day volume + VWAP side are the MUSTs; macd_zero / first30 are score points only
 # Alert rule (2026-10-21, "MACD must ar nicher mot 50% match korle alert asbe"):
 # the MACD check is mandatory; of ALL THE OTHER checks (RSI, 75-min EMA50, VWAP,
 # 1st 15-min, last-day volume, last-day delivery, candle volume — only those whose
 # data exists) at least this share must agree. 0.5 = half.
-ALERT_MIN_OTHERS_RATIO = 0.5
+ALERT_MIN_OTHERS_RATIO = 0
 
 # Alert rule (2026-10-22, "above 6 alert asbe, prochur aschhe"): MACD (zero-line check)
 # must pass AND at least ALERT_MIN_CHECKS_PASSED of the ALERT_FULL_CHECK_COUNT checks
@@ -990,7 +990,7 @@ ALERT_MIN_OTHERS_RATIO = 0.5
 # does not exist for a symbol (index/commodity: no delivery or volume average) the
 # number needed is scaled down in proportion. 7 = "above 6"; use 6 to let one more
 # alert through, 8 for stricter. (ALERT_MIN_OTHERS_RATIO above is no longer used.)
-ALERT_MIN_CHECKS_PASSED = 7
+ALERT_MIN_CHECKS_PASSED = 0     # 2026-12-11: score is shown but does NOT block (was 7 of 9)
 ALERT_FULL_CHECK_COUNT = 9
 
 
@@ -1146,7 +1146,7 @@ ALERT_NO_ALERT_BEFORE = "09:15"   # CHANGED 2026-11-21: alerts from the 09:15 ca
 # 3) Market trend filter: bullish alerts are skipped while NIFTY 50 is below its own intraday average price
 #    (mean of typical price of today's 15-min candles up to the alert candle), bearish alerts while it is above.
 #    Within +-MARKET_TREND_FLAT_PCT of that average = FLAT (both directions allowed). Missing data never blocks.
-MARKET_TREND_FILTER = True
+MARKET_TREND_FILTER = False   # 2026-12-11: Nifty trend does not block
 MARKET_TREND_SYMBOL = "NIFTY 50"
 MARKET_TREND_FLAT_PCT = 0.03
 # 4) Day-end report also says which alerts hit +EOD_TARGET_PCT before -EOD_STOP_PCT (first touch, 1-min data;
@@ -1588,3 +1588,6 @@ BB2_PREV_FULL_MODE = "any"     # "any" = ager 2 candle er moddhe jekono ekta 100
 # 2026-12-10: Bollinger (band er baire close / reversal) counts as +1 point in the alert score (passed/total) but never blocks:
 # the alert gate (ALERT_MIN_CHECKS_PASSED of ALERT_FULL_CHECK_COUNT) ignores this point.
 ALERT_BB_AS_POINT = True
+
+# 2026-12-11: last-day volume must beat the average DAILY volume of the N trading days before it (5 = last week). 0 = old 20-day average.
+ALERT_VOLUME_AVG_DAYS = 5
