@@ -167,7 +167,7 @@ MIN_EMA_CROSS_GAP_PCT = 0.05
 # instead of silently disappearing. Each candle already alerted is
 # never re-sent (see state.py). Still used by the unused/dormant
 # check_signals_15min() — kept for reference.
-CROSS_LOOKBACK_CANDLES = 2
+CROSS_LOOKBACK_CANDLES = 3
 
 # ---------- 75-min = PRIMARY/ALERTING timeframe ----------
 # 75-min is what decides whether/when an alert fires; the EMA9/50
@@ -181,7 +181,7 @@ CROSS_LOOKBACK_CANDLES = 2
 # it can never cause a duplicate alert, since state.already_alerted
 # dedupes strictly on (symbol, direction, exact candle_time) regardless
 # of how many past candles get re-scanned.
-PRIMARY_LOOKBACK_CANDLES = 2   # 2026-12-11: MACD cross in the last 2 closed candles (cross candle + the one after it)
+PRIMARY_LOOKBACK_CANDLES = 3   # 2026-12-11: MACD cross in the last 3 closed candles
 
 # How many trailing 15-min candles the informational context block
 # (strategy.get_3min_trend_info, called on df15 — per request,
@@ -201,7 +201,7 @@ INFO_3MIN_LOOKBACK_CANDLES = 5
 # trailing CLOSED 15-min candles are re-checked on every run (catch-up
 # window, same idea as PRIMARY_LOOKBACK_CANDLES below but for the
 # index's 15-min alert specifically).
-INDEX_ALERT_LOOKBACK_CANDLES = 2
+INDEX_ALERT_LOOKBACK_CANDLES = 3
 # (safety buffer for the dedicated index-only cron job — covers
 # several missed/delayed runs, not just the exact interval gap)
 
@@ -1591,3 +1591,10 @@ ALERT_BB_AS_POINT = True
 
 # 2026-12-11: last-day volume must beat the average DAILY volume of the N trading days before it (5 = last week). 0 = old 20-day average.
 ALERT_VOLUME_AVG_DAYS = 0   # 2026-12-11: 5-day average dropped (0 = last-day volume vs 20D avg, info/score point only)
+
+
+# 2026-12-12: STOCK BB reversal alert is ON (no standalone BB break alert for stocks). MACD and VWAP must SUPPORT the direction
+BB2_REVERSAL_STOCKS = True
+BB2_STOCK_MACD_SUPPORT = True     # BUY: MACD line > signal at the alert candle; SELL: MACD line < signal
+BB2_STOCK_VWAP_SUPPORT = True     # BUY: close above session VWAP; SELL: close below
+BB2_STOCK_MACD_CROSS_CANDLES = 3  # 2026-12-12: stock reversal needs a MACD cross (same direction) within the last 3 closed candles up to the alert candle

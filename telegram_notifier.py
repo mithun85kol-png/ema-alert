@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v159  (2026-12-04)"
+BUILD_TAG = "short-v162  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):

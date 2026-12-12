@@ -6395,6 +6395,37 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                     if _nok < _need:
                         print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: ager {_nfull} candle er moddhe {_need} ta 100% band er baire thakte hobe - " + "; ".join(_bad), flush=True)
                         continue
+                if (not is_index and not is_comm and std is None):
+                    # 2026-12-12: STOCK reversal - cash stocks BUY only; MACD and VWAP must SUPPORT the direction at the alert candle
+                    if direction == "BEARISH" and is_fno is False and getattr(config, "CASH_STOCKS_BULLISH_ONLY", False):
+                        continue
+                    _why = []
+                    if getattr(config, "BB2_STOCK_MACD_SUPPORT", True):
+                        _g = float(r["macd"]) - float(r["macd_sig"])
+                        _n = max(1, int(getattr(config, "BB2_STOCK_MACD_CROSS_CANDLES", 3)))
+                        _cx = False
+                        if (_g > 0) if bull else (_g < 0):          # still on the right side at the alert candle
+                            for _j in range(i, max(i - _n, 0), -1):
+                                _g0 = float(d.iloc[_j - 1]["macd"]) - float(d.iloc[_j - 1]["macd_sig"])
+                                _g1 = float(d.iloc[_j]["macd"]) - float(d.iloc[_j]["macd_sig"])
+                                if (bull and _g0 <= 0 < _g1) or ((not bull) and _g0 >= 0 > _g1):
+                                    _cx = True
+                                    break
+                        if not _cx:
+                            _why.append(f"MACD cross nei (last {_n} candle e {'bullish' if bull else 'bearish'} cross hoyni)")
+                    if getattr(config, "BB2_STOCK_VWAP_SUPPORT", True):
+                        try:
+                            import strategy as _stg_v
+                            _vw = _stg_v._compute_vwap_at(d, i)
+                        except Exception:
+                            _vw = None
+                        if _vw is None:
+                            _why.append("VWAP data nei")
+                        elif not ((close > _vw) if bull else (close < _vw)):
+                            _why.append(f"{'Below' if bull else 'Above'} VWAP {_vw:.2f} (support nei)")
+                    if _why:
+                        print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: " + "; ".join(_why), flush=True)
+                        continue
                 if state.already_alerted(saved_state, f"{symbol}::{tag}{_sfx}", direction, ct):
                     continue
                 any3 = None
@@ -6474,9 +6505,15 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         _sfx = "" if _tfm_now == 15 else str(_tfm_now)      # 5-min commodity pass keeps its own alert state (no clash with 15-min)
         if (is_index and not getattr(config, "BB_INCLUDE_INDICES", True)) or (is_comm and not getattr(config, "BB_INCLUDE_COMMODITIES", True)):
             return
+        _stock_rev_only = False
         if not (is_index or (is_comm and getattr(config, "BB_STANDALONE_COMMODITIES", False))
                 or (not is_index and not is_comm and getattr(config, "BB_ALERT_STOCKS", False))):
-            return   # 2026-11-24: stocks / commodities get Bollinger as a condition INSIDE the 15-min MACD alert instead
+            # 2026-12-12: stocks have NO standalone BB break alert, but the BB reversal alert (MACD + VWAP support) is ON for them
+            if (not is_index and not is_comm and getattr(config, "BB2_REVERSAL_STOCKS", False)
+                    and getattr(config, "BB2_REVERSAL_ENABLED", False)):
+                _stock_rev_only = True
+            else:
+                return   # 2026-11-24: stocks / commodities get Bollinger as a condition INSIDE the 15-min MACD alert instead
         if do_5m and ((is_comm and getattr(config, "BB_5MIN_COMMODITIES", False)) or (is_index and getattr(config, "BB_5MIN_INDICES", False))):
             _bb_scan_5m(symbol, df15, now_ist, saved_state, bb_hits, instrument_key, levels)
         d = _bb_eval(df15)
@@ -6488,6 +6525,8 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         if getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
             _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno,
                                "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash")))
+        if _stock_rev_only:
+            return        # stock: reversal only (no standalone BB break / re-entry / pullback alert)
         if is_comm and _bb_tf_min() == 5 and getattr(config, "COMM5_INSIDE_ENABLED", False):
             # 2026-12-04: commodity 5-min - the first candle closing back INSIDE the BB (BB_STD) after an outside close alerts
             # (red from the top = SELL, green from the bottom = BUY) when MACD cross / RSI / volume - at least one - holds.
