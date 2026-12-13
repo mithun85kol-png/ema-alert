@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v162  (2026-12-04)"
+BUILD_TAG = "short-v166  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):
@@ -346,7 +346,7 @@ def _build_compact_alert_text(signal, parts=False):
     def _rsi_ok(v, monthly=False):
         if monthly:   # same 60/40 as the Monthly-RSI must (config.MONTHLY_RSI_BULL_MIN / BEAR_MAX)
             return (v >= float(getattr(_cfg, "MONTHLY_RSI_BULL_MIN", 55))) if _bull else (v <= float(getattr(_cfg, "MONTHLY_RSI_BEAR_MAX", 45)))
-        return (v >= 55) if _bull else (v <= 45)
+        return (v >= float(getattr(_cfg, "ALERT_STRONG_RSI_BULLISH", 60))) if _bull else (v <= float(getattr(_cfg, "ALERT_STRONG_RSI_BEARISH", 40)))
     _rp = []
     _m = signal.get("monthly_rsi") or {}
     if _m.get("rsi") is not None:

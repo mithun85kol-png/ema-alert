@@ -962,8 +962,8 @@ BREAKOUT_SCAN_ENABLED = False
 #   0    = send every cross (strength still shown)
 #   0.5  = MEDIUM and above     0.7 = (default) 70% of the available points    0.75 = STRONG only
 ALERT_MIN_STRENGTH_RATIO = 0     # (unused since 2026-10-21 — see ALERT_MIN_OTHERS_RATIO)
-ALERT_STRONG_RSI_BULLISH = 55   # mandatory RSI check (BULLISH): RSI >= this
-ALERT_STRONG_RSI_BEARISH = 45   # mandatory RSI check (BEARISH): RSI <= this
+ALERT_STRONG_RSI_BULLISH = 60   # mandatory RSI check (BULLISH): RSI >= this
+ALERT_STRONG_RSI_BEARISH = 40   # mandatory RSI check (BEARISH): RSI <= this
 # A catch-up cross (not on the latest candle) is dropped if MACD has already flipped back.
 ALERT_REQUIRE_STILL_VALID = True
 # Points per strength check (default 1). MACD zero-line check = 2 and RSI = 2
@@ -976,7 +976,7 @@ ALERT_STRENGTH_WEIGHTS = {
 # These checks MUST pass or no alert is sent, whatever the other points add up to
 # (per request 2026-10-21 — "MACD RSI lagbei"). A check whose data is missing never blocks.
 # Keys are the ALERT_STRENGTH_WEIGHTS keys. Set to () to make everything points-only.
-ALERT_MANDATORY_CHECKS = ("candle_volume", "vwap")   # 2026-12-11: MUSTs besides the MACD cross + BB close outside: ALERT candle volume > previous candle volume, and VWAP side. Everything else (last-day volume, macd_zero, first30, ...) is a score point only
+ALERT_MANDATORY_CHECKS = ("candle_volume", "vwap", "rsi")   # 2026-12-11: MUSTs besides the MACD cross + BB close outside: ALERT candle volume > previous candle volume, and VWAP side. Everything else (last-day volume, macd_zero, first30, ...) is a score point only
 # Alert rule (2026-10-21, "MACD must ar nicher mot 50% match korle alert asbe"):
 # the MACD check is mandatory; of ALL THE OTHER checks (RSI, 75-min EMA50, VWAP,
 # 1st 15-min, last-day volume, last-day delivery, candle volume — only those whose
@@ -1399,12 +1399,12 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 20, "outside_min": 25, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
-BB_RSI_UPPER = 65
-BB_RSI_LOWER = 35
+BB_RSI_UPPER = 60
+BB_RSI_LOWER = 40
 BB_MACD_CROSS_LOOKBACK = 3     # cross on the BB candle or within the 2 candles before it
 BB_MACD_CROSS_GENUINE = True   # gap now >= gap on the cross candle (not a fading touch)
 BB_VOL_VS_PREV_MIN = 1.0
@@ -1598,3 +1598,9 @@ BB2_REVERSAL_STOCKS = True
 BB2_STOCK_MACD_SUPPORT = True     # BUY: MACD line > signal at the alert candle; SELL: MACD line < signal
 BB2_STOCK_VWAP_SUPPORT = True     # BUY: close above session VWAP; SELL: close below
 BB2_STOCK_MACD_CROSS_CANDLES = 3  # 2026-12-12: stock reversal needs a MACD cross (same direction) within the last 3 closed candles up to the alert candle
+
+# 2026-12-13: 15-min RSI 60/40 is a MUST on the MACD alert (ALERT_MANDATORY_CHECKS 'rsi') and on the Nifty/Sensex/commodity BB break alert (comm_idx_15 rsi_must). NOT on the BB reversal alerts. Daily/Monthly RSI stay information only.
+BB2_STOCK_RSI_MUST = True      # 2026-12-13: stock BB reversal needs 15-min RSI 60/40 (index/commodity reversal: RSI stays info)
+BB2_STOCK_RSI_MODE = "extreme"   # extreme: SELL from top needs RSI>=60, BUY from bottom RSI<=40;  "trend": BUY RSI>=60, SELL RSI<=40
+BB2_RSI_UPPER = 75   # 2026-12-13: BB REVERSAL RSI levels: SELL from the top needs RSI >= 75, BUY from the bottom RSI <= 25 (stock reversal must)
+BB2_RSI_LOWER = 25

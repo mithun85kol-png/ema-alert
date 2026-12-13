@@ -5733,6 +5733,11 @@ def _catchup_refresh(signal, df15):
             pc = float(old_c) / (1.0 + float(old_p) / 100.0)
             signal["day_change_pct"] = round((px / pc - 1.0) * 100.0, 2)
         signal["close"] = round(px, 2)
+        try:      # 15-min RSI as of the LATEST candle (RSI is a must on the alert candle)
+            if "rsi" in df15.columns and pd.notna(df15.iloc[last]["rsi"]):
+                signal["rsi"] = round(float(df15.iloc[last]["rsi"]), 1)
+        except Exception:
+            pass
     except Exception as e:
         print(f"[catchup] failed for {signal.get('symbol')}: {e}", flush=True)
 
@@ -6413,6 +6418,17 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                                     break
                         if not _cx:
                             _why.append(f"MACD cross nei (last {_n} candle e {'bullish' if bull else 'bearish'} cross hoyni)")
+                    if getattr(config, "BB2_STOCK_RSI_MUST", True):
+                        # 2026-12-13: stock reversal needs the 15-min RSI at the extreme: SELL from the top -> RSI >= 75 (BB2_RSI_UPPER) on any
+                        # candle from the first outside candle up to the alert candle; BUY from the bottom -> RSI <= 40 (BB_RSI_LOWER)
+                        _rs = [float(d.iloc[_q]["rsi"]) for _q in range(brk_i, i + 1) if not pd.isna(d.iloc[_q]["rsi"])]
+                        _hi, _lo = float(getattr(config, "BB2_RSI_UPPER", 75)), float(getattr(config, "BB2_RSI_LOWER", 25))
+                        if str(getattr(config, "BB2_STOCK_RSI_MODE", "extreme")) == "trend":   # BUY needs RSI>=60, SELL needs RSI<=40 (same as the MACD alert)
+                            _okr = bool(_rs) and ((max(_rs) >= _hi) if bull else (min(_rs) <= _lo))
+                        else:
+                            _okr = bool(_rs) and ((min(_rs) <= _lo) if bull else (max(_rs) >= _hi))
+                        if not _okr:
+                            _why.append("RSI " + (f"{min(_rs):.1f}" if (_rs and bull) else (f"{max(_rs):.1f}" if _rs else "nei")) + " (" + (f"<= {_lo:g}" if bull else f">= {_hi:g}") + " lagbe)")
                     if getattr(config, "BB2_STOCK_VWAP_SUPPORT", True):
                         try:
                             import strategy as _stg_v
