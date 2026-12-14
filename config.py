@@ -1431,7 +1431,7 @@ RSI75_MONTHLY_BULL_MIN = 60      # bullish needs monthly RSI >= this ("support")
 RSI75_MONTHLY_BEAR_MAX = 40      # bearish needs monthly RSI <= this
 RSI75_TOP5_ONLY = True           # only today's top-5 stocks (F&O list + cash list, first 15 minutes)
 
-BB_MAX_LOT_SIZE = 500     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
+BB_MAX_LOT_SIZE = 250     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
 
 # ---- speed (2026-11-27) ----
 BB_PREFILTER_QUOTES = False   # not needed: the stock universe is fixed (80 chosen + up to 10 from the RSI summary)
