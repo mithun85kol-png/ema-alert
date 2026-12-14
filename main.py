@@ -5785,9 +5785,10 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
         look = max(1, int(getattr(config, "MACD_BB_LOOKBACK", 3)))
         hit = None
         latest = len(d) - 1
-        # 2026-12-14: the alert fires ON the candle that closes outside the BB(1.2) band, i.e. the LATEST closed candle - always.
-        # The MACD cross only has to be inside the last 3 closed candles (check_signals lookback); BB is never taken from an older candle.
-        _scan = [latest]
+        if latest > last:      # 2026-12-11: cross is OLDER than the latest candle -> the BB break-out must be on the LATEST candle (cross first, BB later)
+            _scan = [latest]
+        else:                  # cross on the latest candle -> BB close outside on it or the 2 before it (BB first / together)
+            _scan = list(range(last, max(last - look, 0), -1))
         for i in _scan:
             if getattr(config, "MACD_BB_USE_RULES", True):
                 # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
