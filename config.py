@@ -1608,3 +1608,4 @@ BB2_RSI_LOWER = 25
 # 2026-12-15: MACD alert (15-min F&O stock): MACD POSITION is the must (BUY: MACD line above signal, SELL: below) and the cross is INFORMATION only
 # ("MACD cross X candle age" line). Only the latest closed candle can alert (it must be the BB-outside candle). False = old behaviour (cross must).
 MACD_ALERT_POSITION_MODE = True
+BB2_MACD_SUPPORT_MUST = True   # 2026-12-15: Nifty/Sensex/commodity BB reversal: MACD line must be on the signal's side (SELL: below signal, BUY: above)
