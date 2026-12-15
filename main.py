@@ -5785,9 +5785,10 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
         look = max(1, int(getattr(config, "MACD_BB_LOOKBACK", 3)))
         hit = None
         latest = len(d) - 1
-        # 2026-12-14: the alert fires ON the candle that closes outside the BB(1.2) band, i.e. the LATEST closed candle - always.
-        # The MACD cross only has to be inside the last 3 closed candles (check_signals lookback); BB is never taken from an older candle.
-        _scan = [latest]
+        if latest > last:      # 2026-12-11: cross is OLDER than the latest candle -> the BB break-out must be on the LATEST candle (cross first, BB later)
+            _scan = [latest]
+        else:                  # cross on the latest candle -> BB close outside on it or the 2 before it (BB first / together)
+            _scan = list(range(last, max(last - look, 0), -1))
         for i in _scan:
             if getattr(config, "MACD_BB_USE_RULES", True):
                 # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
@@ -6398,18 +6399,6 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                     _need = _nfull if str(getattr(config, "BB2_PREV_FULL_MODE", "any")).lower() == "all" else 1
                     if _nok < _need:
                         print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: ager {_nfull} candle er moddhe {_need} ta 100% band er baire thakte hobe - " + "; ".join(_bad), flush=True)
-                        continue
-                if (is_index or is_comm) and getattr(config, "BB2_MACD_SUPPORT_MUST", True):
-                    # 2026-12-15: Nifty/Sensex/commodity reversal - MACD must SUPPORT the direction at the alert candle
-                    # (SELL: MACD line below its signal line, BUY: above). Stock reversal has its own stricter MACD-cross rule below.
-                    try:
-                        _g = float(r["macd"]) - float(r["macd_sig"])
-                        if not ((_g > 0) if bull else (_g < 0)):
-                            print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: MACD {float(r['macd']):.2f} / {float(r['macd_sig']):.2f} "
-                                  f"({'niche' if bull else 'upore'}) - {direction} er support nei", flush=True)
-                            continue
-                    except Exception:
-                        print(f"BB2SKIP {symbol} {ct[11:16]} {direction} NO ALERT: MACD data nei", flush=True)
                         continue
                 if (not is_index and not is_comm and std is None):
                     # 2026-12-12: STOCK reversal - cash stocks BUY only; MACD and VWAP must SUPPORT the direction at the alert candle
