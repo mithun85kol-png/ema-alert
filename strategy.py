@@ -673,7 +673,7 @@ def compute_daily_score_scan(df, symbol):
 def _evaluate_candle(df, idx, symbol, r3, s3, require_trend_confirmation=True, prev_close=None,
                       ema_fast_period=None, ema_slow_period=None, require_volume_increase=False,
                       require_macd_cross=False, require_rsi_confirmation=False,
-                      require_vwap_confirmation=False, require_macd_divergence=False):
+                      require_vwap_confirmation=False, require_macd_divergence=False, macd_position=False):
     ema_fast_period = ema_fast_period if ema_fast_period is not None else config.EMA_FAST
     ema_slow_period = ema_slow_period if ema_slow_period is not None else config.EMA_SLOW
 
@@ -699,6 +699,9 @@ def _evaluate_candle(df, idx, symbol, r3, s3, require_trend_confirmation=True, p
     curr_macd_diff = curr["macd_line"] - curr["macd_signal"]
     bullish_cross = prev_macd_diff <= 0 and curr_macd_diff > 0
     bearish_cross = prev_macd_diff >= 0 and curr_macd_diff < 0
+    if macd_position:     # 2026-12-15: MACD POSITION is the must (line above signal = BUY, below = SELL); the cross itself is only information
+        bullish_cross = bool(curr_macd_diff > 0)
+        bearish_cross = bool(curr_macd_diff < 0)
 
     if not (bullish_cross or bearish_cross):
         return None
@@ -1008,6 +1011,9 @@ def check_signals(df, symbol, r3=None, s3=None, lookback=None, require_trend_con
     n = len(df)
     start = max(1, n - lookback)
     last_macd_diff = float(df["macd_line"].iloc[-1] - df["macd_signal"].iloc[-1])
+    _pos_mode = bool(getattr(config, "MACD_ALERT_POSITION_MODE", False))
+    if _pos_mode:
+        start = n - 1      # position mode: only the LATEST closed candle can alert (it must be the BB candle)
     for idx in range(start, n):
         # FIX 2026-10-21 (JAINREC alert at 09:38 for a 19-Oct 14:30 candle): the
         # catch-up window must never reach back into an earlier trading day —
@@ -1025,7 +1031,22 @@ def check_signals(df, symbol, r3=None, s3=None, lookback=None, require_trend_con
             require_rsi_confirmation=require_rsi_confirmation,
             require_vwap_confirmation=require_vwap_confirmation,
             require_macd_divergence=require_macd_divergence,
+            macd_position=_pos_mode,
         )
+        if sig is not None and _pos_mode:
+            # information only: how many candles ago the MACD last crossed (flip of macd_line - macd_signal)
+            try:
+                _d = (df["macd_line"] - df["macd_signal"]).iloc[: idx + 1]
+                _sg = _d.apply(lambda v: 1 if v > 0 else (-1 if v < 0 else 0)).tolist()
+                _k = len(_sg) - 1
+                while _k > 0 and _sg[_k - 1] == _sg[_k]:
+                    _k -= 1
+                if _k > 0 and (idx - _k) >= 1:
+                    sig["cross_ago"] = idx - _k
+                    sig["cross_time"] = str(df["timestamp"].iloc[_k])[11:16]
+                    sig["now_time"] = str(df["timestamp"].iloc[idx])[11:16]
+            except Exception:
+                pass
         if sig is not None:
             # Catch-up crosses (not the latest candle) are dropped if the MACD has
             # already flipped back since — the cross no longer exists.

@@ -1431,7 +1431,7 @@ RSI75_MONTHLY_BULL_MIN = 60      # bullish needs monthly RSI >= this ("support")
 RSI75_MONTHLY_BEAR_MAX = 40      # bearish needs monthly RSI <= this
 RSI75_TOP5_ONLY = True           # only today's top-5 stocks (F&O list + cash list, first 15 minutes)
 
-BB_MAX_LOT_SIZE = 250     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
+BB_MAX_LOT_SIZE = 500     # F&O stocks whose lot size is ABOVE this get no BB / RSI alert and no top-5 slot (0 = off); indices/commodities are not affected
 
 # ---- speed (2026-11-27) ----
 BB_PREFILTER_QUOTES = False   # not needed: the stock universe is fixed (80 chosen + up to 10 from the RSI summary)
@@ -1604,3 +1604,7 @@ BB2_STOCK_RSI_MUST = True      # 2026-12-13: stock BB reversal needs 15-min RSI 
 BB2_STOCK_RSI_MODE = "extreme"   # extreme: SELL from top needs RSI>=60, BUY from bottom RSI<=40;  "trend": BUY RSI>=60, SELL RSI<=40
 BB2_RSI_UPPER = 75   # 2026-12-13: BB REVERSAL RSI levels: SELL from the top needs RSI >= 75, BUY from the bottom RSI <= 25 (stock reversal must)
 BB2_RSI_LOWER = 25
+
+# 2026-12-15: MACD alert (15-min F&O stock): MACD POSITION is the must (BUY: MACD line above signal, SELL: below) and the cross is INFORMATION only
+# ("MACD cross X candle age" line). Only the latest closed candle can alert (it must be the BB-outside candle). False = old behaviour (cross must).
+MACD_ALERT_POSITION_MODE = True
