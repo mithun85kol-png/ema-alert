@@ -99,7 +99,7 @@ def _ema75_line(info, direction):
             f"{_p(info['ema'])} ({sign}{info['dist_pct']}%)\n")
 
 
-BUILD_TAG = "short-v169  (2026-12-04)"
+BUILD_TAG = "short-v173  (2026-12-04)"
 
 
 def _ema920_line(info15, info75):
@@ -2561,3 +2561,17 @@ def send_trading_score_summary(hits, now_ist):
         r.raise_for_status()
     except Exception as e:
         print("Telegram send failed (trading score summary):", e)
+
+
+def send_text_report(text):
+    """2026-12-16: plain HTML text message to the alert chat (used for the no-alert summary report). Never raises."""
+    if not config.TELEGRAM_BOT_TOKEN or not config.TELEGRAM_CHAT_ID:
+        print("Telegram not configured, skipping text report:", text[:200])
+        return
+    url = f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        r = requests.post(url, data={"chat_id": config.TELEGRAM_CHAT_ID, "text": text[:3900], "parse_mode": "HTML",
+                                     "disable_web_page_preview": "true"}, timeout=20)
+        r.raise_for_status()
+    except Exception as e:
+        print(f"send_text_report failed: {e}")

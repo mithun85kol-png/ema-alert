@@ -142,7 +142,7 @@ except ImportError:
     # the repo root and this feature resumes automatically.
     corporate_actions = None
 from strategy import check_signals, debug_ema_gap, get_3min_trend_info, get_sector_trend, passes_confluence_filter, compute_smart_money_signal, check_breakout_scan, check_consolidation_breakout_scan, compute_consolidation_window, check_consolidation_breakout_live, compute_session_vwap, check_trendline_scan, check_liquidity_sweep_scan, check_ma_envelope, get_opening_candle_bias, compute_intraday_checklist, get_opening_candle_buy_sell_estimate, compute_trading_score, passes_alert_gate, compute_near_high_score, compute_daily_score_scan, get_monthly_rsi_info, check_swing_entry_scan, check_daily_ema50_macd_scan, compute_position_info, check_monthly_macd_rsi_scan, check_daily_macd_rsi_scan, get_daily_support_info, compute_alert_strength
-from telegram_notifier import _sector_label, send_alert_stats_report, send_oversold_report, send_oversold_eod_report, flush_pending_alerts, send_alert, send_ema_cross_report, send_breakout_alert, send_consolidation_breakout_summary, send_trendline_alert, send_liquidity_sweep_alert, send_ma_envelope_alert, send_opening_bias_report, send_sector_performance_report, send_eod_alert_report, send_daily_score_report, send_trading_score_summary, send_mode_failure_notice, send_top_movers_report, send_swing_entry_summary
+from telegram_notifier import _sector_label, send_alert_stats_report, send_oversold_report, send_oversold_eod_report, flush_pending_alerts, send_alert, send_ema_cross_report, send_breakout_alert, send_consolidation_breakout_summary, send_trendline_alert, send_liquidity_sweep_alert, send_ma_envelope_alert, send_opening_bias_report, send_sector_performance_report, send_eod_alert_report, send_daily_score_report, send_trading_score_summary, send_mode_failure_notice, send_text_report, send_top_movers_report, send_swing_entry_summary
 from indicators import calculate_r3_s3
 
 UPSTOX_INTRADAY_URL = "https://api.upstox.com/v2/historical-candle/intraday/{instrument_key}/1minute"
@@ -2324,6 +2324,14 @@ def _daily_support_blocks(signal):
     return not (ds["macd_ok"] and ds["rsi_ok"] and ds["vol_ok"] is not False)
 
 
+_FUNNEL = {}
+_NEAR = []          # (symbol, direction, [reasons]) of the 15-min MACD signals blocked in this run - for the no-alert report
+_FN_CANDLE = [""]
+def _fn(key, n=1):
+    """2026-12-16: funnel counter for the 15-min MACD alert (why no alert) - printed as one line at the end of run_fo_scan."""
+    _FUNNEL[key] = _FUNNEL.get(key, 0) + n
+
+
 def run_fo_scan(now_ist, index_only=False, commodity_only=False):
     """
     index_only=True restricts the watchlist to just the 3 index
@@ -2599,6 +2607,12 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                     require_macd_divergence=config.REQUIRE_MACD_DIVERGENCE,
                     today=now_ist.date(),
                 )
+                _fn("1. stock scanned (15-min data ok)")
+                try:
+                    _FN_CANDLE[0] = str(df15.iloc[-1]["timestamp"])[11:16]
+                except Exception:
+                    pass
+                _fn("2. MACD-side signal on latest candle", len(signals))
                 for sig in signals:
                     sig["timeframe"] = primary_label
 
@@ -2989,7 +3003,28 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                 if not getattr(config, "MACD_REQUIRE_BB", True):
                     _macd_bb_info(signal, df15, now_ist, levels)       # BB info first, so it can count as a (non-blocking) score point
                 signal["strength"] = compute_alert_strength(signal)
-                if signal["strength"]["mandatory_failed"] or not signal["strength"]["meets_min"] or _daily_support_blocks(signal) or _macd_bb_blocks(signal, df15, now_ist, levels):
+                _f_mf = list(signal["strength"]["mandatory_failed"] or [])
+                _f_mm = not signal["strength"]["meets_min"]
+                _f_ds = _daily_support_blocks(signal)
+                _f_bb = _macd_bb_blocks(signal, df15, now_ist, levels)
+                _cxn = int(getattr(config, "MACD_CROSS_MUST_CANDLES", 0) or 0)     # 2026-12-16: MACD must have crossed within the last N candles
+                _cxa = signal.get("macd_cross_age")
+                _f_cx = _cxn > 0 and (_cxa is None or _cxa >= _cxn)
+                _near = [("MACD cross " + (f"{_cxa} candle age" if _cxa is not None else "nei") + f" (last {_cxn} e lagbe)") if _f_cx else None]
+                _near += [str(x) for x in _f_mf] + (["BB(1.2) close baire noy"] if _f_bb else []) + (["daily/cash rule"] if _f_ds else [])
+                _near = [x for x in _near if x]
+                if _f_mf or _f_mm or _f_ds or _f_bb or _f_cx:
+                    _NEAR.append((symbol, signal["direction"], _near))
+                    if _f_cx:
+                        _fn("blocked by MACD cross older than last %d candles" % _cxn)
+                    for _n in _f_mf:
+                        _fn("blocked by must: " + str(_n))
+                    if _f_bb:
+                        _fn("blocked by BB(1.2) close outside band (latest candle)")
+                    if _f_ds:
+                        _fn("blocked by daily/cash/early-candle rule")
+                    if _f_mm:
+                        _fn("blocked by min score")
                     print(f"[strength] {symbol} {signal['direction']} {signal['candle_time']} skipped "
                           f"({signal['strength']['passed']}/{signal['strength']['total']}, need {signal['strength']['need']}, failed must: {signal['strength']['mandatory_failed']})", flush=True)
                     continue
@@ -3001,6 +3036,7 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                 # separate from state.already_alerted() above, which
                 # only catches the exact-same-candle case.
                 if state.in_cooldown(saved_state, symbol, signal["direction"], signal["candle_time"], config.SAME_DIRECTION_COOLDOWN_MINUTES):
+                    _fn("blocked: same-direction cooldown")
                     continue
                 if getattr(config, "ALERT_ONCE_PER_DAY", False) and state.alerted_today(
                         saved_state, symbol, signal["direction"], signal["candle_time"],
@@ -3010,6 +3046,7 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                     _now = (signal.get("strength") or {}).get("passed")
                     if (not getattr(config, "ALERT_REALERT_IF_SCORE_UP", False) or _prev is None or _now is None
                             or _now - _prev < getattr(config, "ALERT_REALERT_MIN_IMPROVEMENT", 2)):
+                        _fn("blocked: already alerted today (once per day)")
                         continue
                     signal["score_up_from"] = _prev
 
@@ -3030,6 +3067,7 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                         signal["option_text"] = ""
 
                 state.mark_alerted(saved_state, symbol, signal["direction"], signal["candle_time"])
+                _fn("ALERT SENT")
                 try:
                     signal["alert_count"] = state.alert_day_streak(saved_state, symbol, signal["direction"], signal["candle_time"])
                 except Exception:
@@ -3062,7 +3100,35 @@ def run_fo_scan(now_ist, index_only=False, commodity_only=False):
                     traceback.print_exc()
 
         except Exception as e:
+            _fn("ERROR while scanning a stock")
             print(f"Error on {symbol}: {e}")
+
+    if _FUNNEL:
+        print("FUNNEL (15-min MACD alert): " + " | ".join(f"{k}: {v}" for k, v in sorted(_FUNNEL.items())), flush=True)
+        try:      # 2026-12-16: no-alert summary report on Telegram (at most once an hour, only when this run sent no alert)
+            if (getattr(config, "NO_ALERT_REPORT_ENABLED", True) and not _FUNNEL.get("ALERT SENT")
+                    and not index_only and not commodity_only):
+                _hk = now_ist.strftime("%Y-%m-%d %H")
+                if not state.already_alerted(saved_state, "NOALERT_REPORT", "DONE", _hk):
+                    state.mark_alerted(saved_state, "NOALERT_REPORT", "DONE", _hk)
+                    _lines = [f"\U0001F4CB <b>NO-ALERT REPORT</b> - 15-min MACD alert (candle {_FN_CANDLE[0] or '?'} close)",
+                              f"Stock scanned: {_FUNNEL.get('1. stock scanned (15-min data ok)', 0)} | MACD-side signal: {_FUNNEL.get('2. MACD-side signal on latest candle', 0)} | Alert gelo: 0", ""]
+                    _why = [(k, v) for k, v in sorted(_FUNNEL.items(), key=lambda kv: -kv[1]) if k[:1] not in "12" and k != "ALERT SENT"]
+                    if _why:
+                        _lines.append("<b>Keno ashenni (koyta signal atkalo):</b>")
+                        _lines += [f" - {k.replace('blocked by ', '').replace('blocked: ', '')}: {v}" for k, v in _why[:10]]
+                    else:
+                        _lines.append("Kono MACD-side signal-i toiri hoyni (MACD-side + latest candle e kichu paini).")
+                    _nm = sorted(_NEAR, key=lambda x: len(x[2]))[:8]
+                    if _nm:
+                        _lines += ["", "<b>Sobcheye kachhe (kom shorto baki):</b>"]
+                        _lines += [f" - {a} {'BUY' if b == 'BULLISH' else 'SELL'}: " + "; ".join(c) for a, b, c in _nm]
+                    _lines += ["", "<i>Shesh run er hishab, ghontay ekbar.</i>"]
+                    send_text_report("\n".join(_lines))
+        except Exception as e:
+            print(f"no-alert report failed: {e}", flush=True)
+        _FUNNEL.clear()
+        _NEAR.clear()
 
     # ---- 15-min: informational-only (no separate alert) ----
     # There is no standalone 15-min alert. 15-min context (EMA9/20
@@ -3344,6 +3410,9 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
         watchlist = {s: k for s, k in watchlist.items() if s in config.COMMODITIES}
     elif group == "A":     # stocks + indices (candles from 09:15)
         watchlist = {s: k for s, k in watchlist.items() if s not in config.COMMODITIES}
+    if group == "B" and _TF_OVR[0] == 5:     # 2026-12-16: the 5-min commodity pass covers only config.COMM5_SYMBOLS (gold + silver)
+        _c5 = {str(x).upper() for x in getattr(config, "COMM5_SYMBOLS", ("GOLDM", "SILVERM"))}
+        watchlist = {s: k for s, k in watchlist.items() if s.upper() in _c5}
     if only_commodities:   # the 5-min universe: commodities (from 17:00) + indices
         watchlist = {s: k for s, k in watchlist.items()
                      if (s in config.COMMODITIES and _bb5_commodity_open(now_ist)) or s in config.INDICES}
@@ -5785,10 +5854,9 @@ def _macd_bb_blocks(signal, df15, now_ist, levels=None):
         look = max(1, int(getattr(config, "MACD_BB_LOOKBACK", 3)))
         hit = None
         latest = len(d) - 1
-        if latest > last:      # 2026-12-11: cross is OLDER than the latest candle -> the BB break-out must be on the LATEST candle (cross first, BB later)
-            _scan = [latest]
-        else:                  # cross on the latest candle -> BB close outside on it or the 2 before it (BB first / together)
-            _scan = list(range(last, max(last - look, 0), -1))
+        # 2026-12-14: the alert fires ON the candle that closes outside the BB(1.2) band, i.e. the LATEST closed candle - always.
+        # The MACD cross only has to be inside the last 3 closed candles (check_signals lookback); BB is never taken from an older candle.
+        _scan = [latest]
         for i in _scan:
             if getattr(config, "MACD_BB_USE_RULES", True):
                 # 2026-12-09: the BB condition inside the MACD alert = the CURRENT BB alert rule (config.BB_RULES["stock_15"]:
@@ -6011,7 +6079,7 @@ def _bb_rule_eval(d, i, bull, rule):
         macd_ok = side_ok
         if rule.get("macd_cross"):
             # 2026-12-04: MACD must have really CROSSED its signal line on the alert candle or within BB_MACD_CROSS_LOOKBACK-1 candles before it
-            macd_ok = bool(side_ok and cross_ago is not None and cross_ago < max(1, int(getattr(config, "BB_MACD_CROSS_LOOKBACK", 3))))
+            macd_ok = bool(side_ok and cross_ago is not None and cross_ago < max(1, int(rule.get("macd_cross_n", getattr(config, "BB_MACD_CROSS_LOOKBACK", 3)))))
         vol, pvol = float(r["volume"] or 0), float(p["volume"] or 0)
         vol_ratio, vol_ok = None, True
         if vol > 0 and pvol > 0:
@@ -6057,7 +6125,7 @@ def _bb_signal(d, i, bull, rule, name=""):
             if rule.get("rsi_must") and not cur["rsi_ok"]:
                 why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {_rsi_th(rule)[0] if bull else _rsi_th(rule)[1]:g})")
             if rule.get("macd_must") and not cur["macd_ok"]:
-                why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'}" + (f", cross within {int(getattr(config, 'BB_MACD_CROSS_LOOKBACK', 3))} candles; last cross {cur.get('macd_cross_ago')} ago)" if rule.get("macd_cross") else ")"))
+                why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'}" + (f", cross within {int(rule.get('macd_cross_n', getattr(config, 'BB_MACD_CROSS_LOOKBACK', 3)))} candles; last cross {cur.get('macd_cross_ago')} ago)" if rule.get("macd_cross") else ")"))
             if not cur.get("move_ok", True):
                 why.append(f"candle move {cur['move_pct']:.2f}% (max {float(getattr(config, 'BB_MAX_CANDLE_MOVE_PCT', 0)):g}%)")
             if rule.get("vol_must") and not cur["vol_ok"]:
@@ -6399,6 +6467,27 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                     _need = _nfull if str(getattr(config, "BB2_PREV_FULL_MODE", "any")).lower() == "all" else 1
                     if _nok < _need:
                         print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: ager {_nfull} candle er moddhe {_need} ta 100% band er baire thakte hobe - " + "; ".join(_bad), flush=True)
+                        continue
+                if (is_index or is_comm) and getattr(config, "BB2_MACD_SUPPORT_MUST", True):
+                    # 2026-12-15: Nifty/Sensex/commodity reversal - MACD must SUPPORT the direction at the alert candle
+                    # (SELL: MACD line below its signal line, BUY: above). Stock reversal has its own stricter MACD-cross rule below.
+                    try:
+                        _g = float(r["macd"]) - float(r["macd_sig"])
+                        _n6 = max(1, int(getattr(config, "BB2_MACD_CROSS_CANDLES", 6)))
+                        _cx6 = False
+                        if (_g > 0) if bull else (_g < 0):
+                            for _j in range(i, max(i - _n6, 0), -1):
+                                _g0 = float(d.iloc[_j - 1]["macd"]) - float(d.iloc[_j - 1]["macd_sig"])
+                                _g1 = float(d.iloc[_j]["macd"]) - float(d.iloc[_j]["macd_sig"])
+                                if (bull and _g0 <= 0 < _g1) or ((not bull) and _g0 >= 0 > _g1):
+                                    _cx6 = True
+                                    break
+                        if not _cx6:
+                            print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: MACD {float(r['macd']):.2f} / {float(r['macd_sig']):.2f} "
+                                  f"- last {_n6} candle e {direction} MACD cross nei (ba MACD ulte dike)", flush=True)
+                            continue
+                    except Exception:
+                        print(f"BB2SKIP {symbol} {ct[11:16]} {direction} NO ALERT: MACD data nei", flush=True)
                         continue
                 if (not is_index and not is_comm and std is None):
                     # 2026-12-12: STOCK reversal - cash stocks BUY only; MACD and VWAP must SUPPORT the direction at the alert candle
@@ -8086,7 +8175,11 @@ def _run_bb_live():
     groups = [("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40), tfm, "A"),
               ("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40), tfm, "B")]
     if getattr(config, "COMMODITY_5MIN_LIVE", False):       # extra 5-min pass for the MCX commodities (own alert state)
-        groups.append(("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40), 5, "B5"))
+        try:     # 2026-12-16: only GOLDM / SILVERM (config.COMM5_SYMBOLS), only from COMM5_FROM (19:00) to the evening close
+            _c5h, _c5m = (int(x) for x in str(getattr(config, "COMM5_FROM", "09:00")).split(":"))
+        except Exception:
+            _c5h, _c5m = 9, 0
+        groups.append(("B", dt.time(9, 0), lambda n, _t=dt.time(_c5h, _c5m): _t <= n.time() <= dt.time(23, 40), 5, "B5"))
     done, rsi_try, rsi_thr, open_done = set(), None, None, False
     while True:
         now = _now_ist()

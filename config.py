@@ -1399,9 +1399,9 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": False, "macd_cross": True, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": False, "macd_must": False, "vol_must": False, "any_one": True, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "any_one": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
 BB_RSI_UPPER = 60
 BB_RSI_LOWER = 40
@@ -1608,3 +1608,17 @@ BB2_RSI_LOWER = 25
 # 2026-12-15: MACD alert (15-min F&O stock): MACD POSITION is the must (BUY: MACD line above signal, SELL: below) and the cross is INFORMATION only
 # ("MACD cross X candle age" line). Only the latest closed candle can alert (it must be the BB-outside candle). False = old behaviour (cross must).
 MACD_ALERT_POSITION_MODE = True
+BB2_MACD_SUPPORT_MUST = True   # 2026-12-15: Nifty/Sensex/commodity BB reversal: MACD line must be on the signal's side (SELL: below signal, BUY: above)
+
+# 2026-12-16: 5-MIN alert for GOLD + SILVER only (GOLDM, SILVERM), from 19:00 IST: BB(1.2) candle closed outside the band (green above upper / red below lower)
+# + RSI 65/35 + MACD on the side (BUY: MACD line above signal, SELL: below) - all three MUST (BB_RULES["comm_idx_5"]). Own alert state, runs inside bb_live.
+COMMODITY_5MIN_LIVE = True
+COMM5_SYMBOLS = ("GOLDM", "SILVERM")
+COMM5_FROM = "19:00"
+
+# 2026-12-16: MACD CROSS in the last 6 candles is a MUST in EVERY alert format
+MACD_CROSS_MUST_CANDLES = 6         # 15-min MACD alert: the MACD line/signal cross must be within the last 6 closed candles (0 = off). Position (side) is a must as before.
+BB_MACD_CROSS_LOOKBACK = 6          # BB rules without their own macd_cross_n
+BB2_MACD_CROSS_CANDLES = 6          # Nifty/Sensex/commodity BB reversal: MACD side + cross within the last 6 candles
+BB2_STOCK_MACD_CROSS_CANDLES = 6    # stock BB reversal: cross within the last 6 candles
+NO_ALERT_REPORT_ENABLED = True      # Telegram 'why no alert' summary (max once an hour, only when a run sent no MACD alert)

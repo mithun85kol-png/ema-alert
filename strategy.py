@@ -1041,6 +1041,7 @@ def check_signals(df, symbol, r3=None, s3=None, lookback=None, require_trend_con
                 _k = len(_sg) - 1
                 while _k > 0 and _sg[_k - 1] == _sg[_k]:
                     _k -= 1
+                sig["macd_cross_age"] = (idx - _k) if _k > 0 else None      # candles since the last MACD cross (0 = on this candle)
                 if _k > 0 and (idx - _k) >= 1:
                     sig["cross_ago"] = idx - _k
                     sig["cross_time"] = str(df["timestamp"].iloc[_k])[11:16]
