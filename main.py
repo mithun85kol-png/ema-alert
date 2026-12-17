@@ -5041,6 +5041,25 @@ def _dbb_at(p, i, rsi_min, lower_on):
     if rng <= 0:
         return None
     wick = (1.0 - abs(c - o) / rng) * 100.0
+    if getattr(config, "DAILY_BB_SIMPLE", False):
+        # 2026-12-17: plain rule - the daily candle CLOSES outside the band (20, DAILY_BB_STD); nothing else is a must (RSI, volume, wick: info)
+        _v = p["vol"]
+        _va = sum(_v[max(0, i - 20):i]) / 20.0 if i >= 20 else 0
+        _pc = p["close"][i - 1]
+        _row = {"close": c, "chg": (c - _pc) / _pc * 100.0 if _pc else 0.0, "rsi": float(p["rsi"][i]),
+                "vol": (_v[i] / _va) if _va > 0 else None, "wick": wick, "date": p["date"][i], "idx": i}
+        _up, _lo = p["up"][i], p["lo"][i]
+        if c > _up:
+            _n = 1
+            while i - _n >= 0 and not pd.isna(p["up"][i - _n]) and p["close"][i - _n] > p["up"][i - _n]:
+                _n += 1
+            return dict(_row, direction="BULLISH", band=_up, away=(c / _up - 1) * 100.0, out_pct=(h_ - max(l_, _up)) / rng * 100.0, days_out=_n)
+        if lower_on and c < _lo:
+            _n = 1
+            while i - _n >= 0 and not pd.isna(p["lo"][i - _n]) and p["close"][i - _n] < p["lo"][i - _n]:
+                _n += 1
+            return dict(_row, direction="BEARISH", band=_lo, away=(c / _lo - 1) * 100.0, out_pct=(min(h_, _lo) - l_) / rng * 100.0, days_out=_n)
+        return None
     if wick > float(getattr(config, "BB_MAX_WICK_PCT", 30)) + 1e-9:
         return None
     vols = p["vol"]
@@ -5127,7 +5146,9 @@ def run_daily_bb_report(now_ist):
         watchlist = dict(instruments.resolve_fo_stock_list(None))
         if getattr(config, "DAILY_BB_UNIVERSE", "fo") == "fo+n500":
             watchlist.update(instruments.resolve_nifty500_stocks())
-        watchlist = {s: k for s, k in watchlist.items() if not _lot_too_big(s)}   # only the chosen stocks
+        _fo_names = set(instruments.resolve_fo_stock_list(None).keys())
+        if not getattr(config, "DAILY_BB_SIMPLE", False):
+            watchlist = {s: k for s, k in watchlist.items() if not _lot_too_big(s)}   # only the chosen stocks
         if not watchlist:
             print("Daily BB report: empty watchlist - skipping.", flush=True)
             return True
@@ -5137,6 +5158,16 @@ def run_daily_bb_report(now_ist):
         if not use_today:   # never judge today's still-forming candle
             histories = {s: [r for r in h if str(r["date"])[:10] < today_str] for s, h in histories.items()}
             histories = {s: h for s, h in histories.items() if h}
+        _minliq = float(getattr(config, "DAILY_BB_MIN_AVG_TURNOVER_CR", 0) or 0)
+        _n_all, _n_illiq = len(histories), 0
+        if _minliq > 0:      # 2026-12-17: liquid stocks only - average traded value of the last 20 completed daily candles (Rs crore)
+            _keep = {}
+            for s_, h_ in histories.items():
+                _t = [float(r["close"]) * float(r.get("volume") or 0) for r in h_[-20:]]
+                if _t and (sum(_t) / len(_t)) / 1e7 >= _minliq:
+                    _keep[s_] = h_
+            _n_illiq = _n_all - len(_keep)
+            histories = _keep
         latest = max((str(h[-1]["date"])[:10] for h in histories.values()), default=None)
         if not latest:
             print("Daily BB report: no daily data - nothing sent.", flush=True)
@@ -5166,18 +5197,23 @@ def run_daily_bb_report(now_ist):
                 print(f"Daily BB: {sym} failed: {e}", flush=True)
         day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
         when = "AJKER (day-end)" if use_today else "AGER DIN"
-        head = [f"\U0001F4CA <b>DAILY BOLLINGER \u2014 {when} \u2014 UPPER BAND CLOSE</b>  {now_ist.strftime('%d %b %H:%M')}",
-                f"<i>{day_txt} er daily candle upper band (20, {k:g}) er 80%+ bahire, wick kom, ager candle o green, volume bhalo \u00b7 RSI info \u00b7 {len(ups)} ta stock</i>"]
+        if getattr(config, "DAILY_BB_SIMPLE", False):
+            head = [f"\U0001F4CA <b>DAILY BOLLINGER ({k:g}) \u2014 {when} \u2014 BAND ER BAIRE CLOSE</b>  {now_ist.strftime('%d %b %H:%M')}",
+                    f"<i>{day_txt} er daily candle band (20, {k:g}) er baire close \u00b7 liquid stock (avg turnover {_minliq:g} cr+, {_n_all - _n_illiq}/{_n_all} stock) \u00b7 RSI info \u00b7 \U0001F7E2 {len(ups)} upper  \U0001F534 {len(lows)} lower</i>"]
+        else:
+            head = [f"\U0001F4CA <b>DAILY BOLLINGER \u2014 {when} \u2014 UPPER BAND CLOSE</b>  {now_ist.strftime('%d %b %H:%M')}",
+                    f"<i>{day_txt} er daily candle upper band (20, {k:g}) er 80%+ bahire, wick kom, ager candle o green, volume bhalo \u00b7 RSI info \u00b7 {len(ups)} ta stock</i>"]
         body = []
 
         def _lines(rows, icon, word):
             for i, r in enumerate(sorted(rows, key=lambda r: -r["rsi"] if icon == "\U0001F7E2" else r["rsi"]), 1):
                 sec = _sector_label(r["symbol"]) or "Other"
-                body.append(f"{i}. <b>{_html.escape(r['symbol'])}</b> ({_html.escape(sec)}) "
+                body.append(f"{i}. <b>{_html.escape(r['symbol'])}</b> ({_html.escape(sec)}) {'F&amp;O' if r['symbol'] in _fo_names else 'Cash'} "
                             f"<a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
                             f"    {r['close']:g} ({r['chg']:+.2f}%) \u00b7 {word} band {r['band']:.2f} ({r['away']:+.1f}%) "
                             f"\u00b7 RSI {r['rsi']:.1f}" + (f" \u00b7 Vol {r['vol']:.1f}x" if r.get("vol") else "")
                             + (f" \u00b7 candle {r['out_pct']:.0f}% bahire" if r.get("out_pct") is not None else "")
+                            + (f" \u00b7 {r['days_out']} din dhore baire" if r.get("days_out", 1) > 1 else " \u00b7 prothom din")
                             + (lambda _m: f" \u00b7 Monthly RSI {_m['monthly']:.1f} (info)" if _m and _m.get("monthly") is not None else "")(_bb_dm_rsi(r["symbol"], watchlist.get(r["symbol"]))))
 
         _lines(ups, "\U0001F7E2", "upper")
@@ -6482,9 +6518,10 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                                 if (bull and _g0 <= 0 < _g1) or ((not bull) and _g0 >= 0 > _g1):
                                     _cx6 = True
                                     break
-                        if not _cx6:
+                        _side6 = bool((_g > 0) if bull else (_g < 0))
+                        if not (_cx6 if getattr(config, "BB2_MACD_CROSS_MUST", False) else _side6):
                             print(f"BB2SKIP {symbol} {ct[11:16]} {direction} back inside band({k:g}), NO ALERT: MACD {float(r['macd']):.2f} / {float(r['macd_sig']):.2f} "
-                                  f"- last {_n6} candle e {direction} MACD cross nei (ba MACD ulte dike)", flush=True)
+                                  + (f"- last {_n6} candle e {direction} MACD cross nei" if getattr(config, "BB2_MACD_CROSS_MUST", False) else f"- MACD {'niche' if bull else 'upore'}, {direction} er support nei"), flush=True)
                             continue
                     except Exception:
                         print(f"BB2SKIP {symbol} {ct[11:16]} {direction} NO ALERT: MACD data nei", flush=True)
@@ -6505,8 +6542,10 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
                                 if (bull and _g0 <= 0 < _g1) or ((not bull) and _g0 >= 0 > _g1):
                                     _cx = True
                                     break
-                        if not _cx:
-                            _why.append(f"MACD cross nei (last {_n} candle e {'bullish' if bull else 'bearish'} cross hoyni)")
+                        _sd = bool((_g > 0) if bull else (_g < 0))
+                        if not (_cx if getattr(config, "BB2_MACD_CROSS_MUST", False) else _sd):
+                            _why.append(f"MACD cross nei (last {_n} candle e {'bullish' if bull else 'bearish'} cross hoyni)" if getattr(config, "BB2_MACD_CROSS_MUST", False)
+                                        else f"MACD {'niche' if bull else 'upore'} (support nei)")
                     if getattr(config, "BB2_STOCK_RSI_MUST", True):
                         # 2026-12-13: stock reversal needs the 15-min RSI at the extreme: SELL from the top -> RSI >= 75 (BB2_RSI_UPPER) on any
                         # candle from the first outside candle up to the alert candle; BUY from the bottom -> RSI <= 40 (BB_RSI_LOWER)
@@ -8181,11 +8220,29 @@ def _run_bb_live():
             _c5h, _c5m = 9, 0
         groups.append(("B", dt.time(9, 0), lambda n, _t=dt.time(_c5h, _c5m): _t <= n.time() <= dt.time(23, 40), 5, "B5"))
     done, rsi_try, rsi_thr, open_done = set(), None, None, False
+    _dbb_started = [False]
     while True:
         now = _now_ist()
         if now >= end_dt:
             break
+        # 2026-12-17: daily BB(2.0) summary also fires from this loop (first segment, 09:10-12:00), once a day, in a background thread
+        if not _dbb_started[0] and getattr(config, "DAILY_BB_SIMPLE", False) and getattr(config, "DAILY_BB_FROM_BB_LIVE", True):
+            try:
+                _dh, _dm = (int(x) for x in config.DAILY_BB_RUN_AFTER.split(":"))
+                if dt.time(_dh, _dm) <= now.time() <= dt.time(12, 0):
+                    _dbb_started[0] = True
+                    threading.Thread(target=maybe_run_daily_bb_once_a_day, args=(now,), daemon=True).start()
+            except Exception as _e:
+                print(f"daily_bb from bb_live failed: {_e}", flush=True)
         nxt = [end_dt]
+        if not _dbb_started[0] and getattr(config, "DAILY_BB_SIMPLE", False):
+            try:
+                _dh2, _dm2 = (int(x) for x in config.DAILY_BB_RUN_AFTER.split(":"))
+                _dbt = now.replace(hour=_dh2, minute=_dm2, second=2, microsecond=0)
+                if _dbt > now:
+                    nxt.append(_dbt)   # wake exactly at 09:10
+            except Exception:
+                pass
         _o_at = now.replace(hour=9, minute=31, second=0, microsecond=0)
         if getattr(config, "OPENING_BIAS_LIVE", True) and not open_done and now < _o_at:
             nxt.append(_o_at)

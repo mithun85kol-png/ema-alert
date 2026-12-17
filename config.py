@@ -1399,9 +1399,9 @@ BB_MACD_REQUIRED = False
 #   same_color : previous candle has the same colour (green->green / red->red)
 BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
-    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
-    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "macd_cross": True, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "any_one": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
+    "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
+    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "any_one": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
 BB_RSI_UPPER = 60
 BB_RSI_LOWER = 40
@@ -1622,3 +1622,21 @@ BB_MACD_CROSS_LOOKBACK = 6          # BB rules without their own macd_cross_n
 BB2_MACD_CROSS_CANDLES = 6          # Nifty/Sensex/commodity BB reversal: MACD side + cross within the last 6 candles
 BB2_STOCK_MACD_CROSS_CANDLES = 6    # stock BB reversal: cross within the last 6 candles
 NO_ALERT_REPORT_ENABLED = True      # Telegram 'why no alert' summary (max once an hour, only when a run sent no MACD alert)
+
+# 2026-12-16 (later): MACD SIDE is the must everywhere (BUY: MACD line above signal, SELL: below). The CROSS is INFORMATION only (message shows 'last cross: N candle age').
+MACD_CROSS_MUST_CANDLES = 0         # 15-min MACD alert: cross is not a must (set 6 to make 'cross in the last 6 candles' a must again)
+BB2_MACD_CROSS_MUST = False         # BB reversal (index/commodity/stock): False = MACD side only; True = cross within BB2_MACD_CROSS_CANDLES / BB2_STOCK_MACD_CROSS_CANDLES
+
+# 2026-12-17: DAILY BOLLINGER summary at 09:10 - every liquid stock (F&O + Nifty 500 cash) whose last completed DAILY candle CLOSED outside the band (20, 2.0).
+# RSI / volume / wick are information only. Chart link (Groww) on every line. Needs a daily_bb run at ~09:10 (cron-job.org -> scan mode daily_bb) or a full run after 09:10.
+DAILY_BB_SIMPLE = True
+DAILY_BB_STD = 2.0
+DAILY_BB_UNIVERSE = "fo+n500"
+DAILY_BB_INCLUDE_LOWER = True        # both lists: close above the upper band, close below the lower band
+DAILY_BB_RSI_MIN = 0
+DAILY_BB_RUN_AFTER = "09:10"
+DAILY_BB_MIN_AVG_TURNOVER_CR = 100   # liquidity: average traded value (close x volume) of the last 20 daily candles, Rs crore (0 = off)
+DAILY_BB_EVENING_ENABLED = False     # the 15:45 day-end report is OFF (set True to bring it back)
+
+# 2026-12-17: daily BB summary is triggered from the bb_live loop (no extra cron job needed)
+DAILY_BB_FROM_BB_LIVE = True
