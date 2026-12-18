@@ -3440,19 +3440,20 @@ def _run_bb_only(now_ist, only_commodities=False, n500=False, group=None):
     bb_hits = {"break": [], "reentry": []}
     orb10_hits = []
     rsi75_hits = []
-    if not only_commodities:
+    _hr_pass = (_bb_tf_min() == 60)       # 1-hour pass: only the W/M reversal (no top-5 / RSI75 / ORB10 side scans)
+    if not only_commodities and not _hr_pass:
         _bb_top5_step(now_ist, dfs, pivots, saved_state, uni=("Cash" if n500 else "F&O"))
     for symbol, (df5, df75, df15) in dfs.items():
         if df15 is None or df15.empty:
             continue
         if not only_commodities and _lot_too_big(symbol):
             continue                                   # lot size above BB_MAX_LOT_SIZE: no alert at all
-        if not only_commodities:
+        if not only_commodities and not _hr_pass:
             _rsi75_scan(symbol, df15, now_ist, saved_state, watchlist.get(symbol), (symbol.upper() in fno), rsi75_hits)
         if not only_commodities and not _bb_stock_allowed(saved_state, symbol, df15, (pivots.get(symbol) or {}).get("prev_close"), now_ist):
             continue
         levels = pivots.get(symbol)
-        if (getattr(config, "ORB10_ENABLED", False) and not only_commodities and group != "B"
+        if (getattr(config, "ORB10_ENABLED", False) and not only_commodities and group != "B" and not _hr_pass
                 and symbol not in config.INDICES and symbol not in config.COMMODITIES):
             _orb10_scan(symbol, df15, (levels or {}).get("prev_close"), now_ist, saved_state, symbol.upper() in fno, watchlist.get(symbol), orb10_hits)
         if only_commodities:
@@ -5512,7 +5513,7 @@ def _vwap_at(df, candle_ts):
         return None
 
 
-def _orb_info(df, candle_ts, close, start=None):
+def _orb_info(df, candle_ts, close, start=None, minutes=15):
     """ORB 15 INFORMATION for a BB alert: today's opening 15-min high/low (from the 1-min data; default 09:15-09:30, `start`
     = session open for commodities 09:00) and the session VWAP at the end of the alert candle. None when the data is not
     there (never raises)."""
@@ -5524,13 +5525,39 @@ def _orb_info(df, candle_ts, close, start=None):
         ct = pd.Timestamp(candle_ts)
         day = ct.date()
         st0 = start or dt.time(9, 15)
-        en0 = (dt.datetime.combine(day, st0) + dt.timedelta(minutes=15)).time()
+        en0 = (dt.datetime.combine(day, st0) + dt.timedelta(minutes=int(minutes))).time()
         win = raw[(t.dt.date == day) & (t.dt.time >= st0) & (t.dt.time < en0)]
-        if len(win) < int(getattr(config, "ORB10_MIN_WINDOW_BARS", 13)):
+        if len(win) < int(int(minutes) * int(getattr(config, "ORB10_MIN_WINDOW_BARS", 13)) / 15):
             return None
         end = ct + pd.Timedelta(minutes=_bb_tf_min())
         vw = compute_session_vwap(raw[(t.dt.date == day) & (t < end)])
         return {"hi": float(win["high"].max()), "lo": float(win["low"].min()), "vwap": float(vw) if vw else None}
+    except Exception:
+        return None
+
+
+def _orb_multi(df, candle_ts, close, bull, start=None):
+    """ORB break on the opening ranges config.ORB_MULTI_WINDOWS (15 / 30 / 60 minutes from the session open). A range can only be broken by
+    a candle that STARTS at/after the end of that range (the candle that makes the range cannot break it). Returns
+    {"wins": {minutes: {"hi", "lo", "ok"}}, "ok": any window broken in the signal direction, "hit": [minutes, ...]} or None (no data)."""
+    try:
+        ct = pd.Timestamp(candle_ts)
+        st0 = start or dt.time(9, 15)
+        out, hit = {}, []
+        for w in sorted(int(x) for x in getattr(config, "ORB_MULTI_WINDOWS", (15, 30, 60))):
+            info = _orb_info(df, candle_ts, close, start=start, minutes=w)
+            end_w = pd.Timestamp(dt.datetime.combine(ct.date(), st0)) + pd.Timedelta(minutes=w)
+            if ct.tz is not None and end_w.tz is None:
+                end_w = end_w.tz_localize(ct.tz)
+            if not info or ct < end_w:
+                continue                                   # range not finished yet / no data / this candle is part of the range
+            ok = (close > info["hi"]) if bull else (close < info["lo"])
+            out[w] = {"hi": info["hi"], "lo": info["lo"], "ok": bool(ok)}
+            if ok:
+                hit.append(w)
+        if not out:
+            return None
+        return {"wins": out, "ok": bool(hit), "hit": hit}
     except Exception:
         return None
 
@@ -5950,6 +5977,8 @@ def _consol_info(d, i, close, bull):
     (ATR = simple mean of the true range of the last BB_CONSOL_ATR_PERIOD candles before candle i), so every stock / commodity is
     judged by its own normal candle size. Returns a dict or None (not enough candles)."""
     try:
+        d = d.copy(deep=False)
+        d.attrs = {}      # raw_today / df5_multi (DataFrames) in attrs make pd.concat raise "truth value of a DataFrame is ambiguous"
         n = int(getattr(config, "BB_CONSOL_LOOKBACK", 12))
         ap = int(getattr(config, "BB_CONSOL_ATR_PERIOD", 14))
         if i < n + 1 or i >= len(d):
@@ -5979,6 +6008,8 @@ def _sr_zones(d, i, close, bull):
     Returns {zones, broke, inside, res, sup, days} (each zone [low, high, touches]) or None (not enough history).
     broke = the level this candle just closed beyond."""
     try:
+        d = d.copy(deep=False)
+        d.attrs = {}
         days = int(getattr(config, "BB_ZONE_DAYS", 20))
         w_atr = float(getattr(config, "BB_ZONE_BIN_ATR", 2.0))
         min_c = int(getattr(config, "BB_ZONE_MIN_CANDLES", 20))
@@ -6636,6 +6667,153 @@ def _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrumen
         print(f"BB2 reversal scan failed for {symbol}: {e}", flush=True)
 
 
+def _wm_find(d, i, bull, up2, lo2, atr, L):
+    """Find a W (bull) / M (bear) neckline-break setup that the candle i completes. Returns a dict or None.
+    M (bear): P1 = top of an excursion that CLOSED above the upper band(BB2_WM_STD); price comes back inside the band, falls to a valley
+    (neckline N = lowest low between P1 and P2), makes a LOWER high P2 (close inside the band, retraces >= BB2_WM_P2_MIN_RETRACE of the
+    P1-N leg), and candle i is the FIRST candle that CLOSES below N. W (bull) is the mirror image."""
+    hi = d["high"].astype(float).tolist()
+    lo = d["low"].astype(float).tolist()
+    cl = d["close"].astype(float).tolist()
+    upv, lov = up2.tolist(), lo2.tolist()
+    nan = lambda x: x != x
+    outside = (lambda j: cl[j] < lov[j]) if bull else (lambda j: cl[j] > upv[j])
+    lo_i = max(i - L, 1)
+    a_last = next((j for j in range(i - 1, lo_i - 1, -1) if not nan(upv[j]) and outside(j)), None)
+    if a_last is None or a_last + 1 > i - 1:
+        return None
+    a_first = a_last
+    while a_first - 1 >= 0 and not nan(upv[a_first - 1]) and outside(a_first - 1):
+        a_first -= 1
+    exc = range(a_first, a_last + 1)
+    p1 = min(exc, key=lambda j: lo[j]) if bull else max(exc, key=lambda j: hi[j])
+    minbars = max(2, int(getattr(config, "BB2_WM_MIN_BARS", 4)))
+    min_depth = float(getattr(config, "BB2_WM_MIN_DEPTH_ATR", 1.0))
+    min_ret = float(getattr(config, "BB2_WM_P2_MIN_RETRACE", 0.5))
+    p2_high_mode = str(getattr(config, "BB2_WM_P2_INSIDE", "close")).lower() == "high"
+    for p2 in range(i - 1, p1 + minbars - 1, -1):
+        if p2 <= a_last or nan(upv[p2]):
+            break
+        if bull:
+            if lo[p2] > lo[p2 - 1] or (p2 + 1 <= i - 1 and lo[p2] > lo[p2 + 1]):
+                continue                                    # P2 must be a swing low
+            if lo[p2] <= lo[p1]:
+                continue                                    # a HIGHER low than P1
+            if p2_high_mode and lo[p2] < lov[p2]:
+                continue
+            N = max(hi[p1 + 1:p2])                          # neckline = highest high between P1 and P2
+            leg = N - lo[p1]
+            ret = (N - lo[p2]) / leg if leg > 0 else 0
+            if any(cl[q] > N for q in range(p2 + 1, i)) or not (cl[i] > N):
+                continue
+        else:
+            if hi[p2] < hi[p2 - 1] or (p2 + 1 <= i - 1 and hi[p2] < hi[p2 + 1]):
+                continue
+            if hi[p2] >= hi[p1]:
+                continue                                    # a LOWER high than P1
+            if p2_high_mode and hi[p2] > upv[p2]:
+                continue
+            N = min(lo[p1 + 1:p2])                          # neckline = lowest low between P1 and P2
+            leg = hi[p1] - N
+            ret = (hi[p2] - N) / leg if leg > 0 else 0
+            if any(cl[q] < N for q in range(p2 + 1, i)) or not (cl[i] < N):
+                continue
+        a = atr.iloc[p2]
+        if nan(a) or a <= 0 or leg < min_depth * a or ret < min_ret:
+            continue
+        return {"p1": p1, "p2": p2, "N": float(N), "a_last": a_last, "depth_atr": float(leg / a), "retr": float(ret)}
+    return None
+
+
+def _bb2_wm_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno, kind_tag):
+    """ADDITIONAL / replacing reversal alert (2026-12-17): W (double bottom, BUY) and M (double top, SELL) pattern on the Bollinger
+    band BB2_WM_STD (2.0), alert = candle CLOSES beyond the NECKLINE. 15-min and 1-hour candles (BB2_WM_TF). Last 2 closed candles are
+    checked. Own alert state (key ::BB2WM[tf]). RSI / MACD / VWAP are information only. Never raises."""
+    try:
+        _tf = _bb_tf_min()
+        if _tf not in {int(x) for x in getattr(config, "BB2_WM_TF", (15, 60))}:
+            return
+        d = d.copy(deep=False)
+        d.attrs = {}
+        day = now_ist.date().isoformat()
+        _sfx = "" if _tf == 15 else str(_tf)
+        today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
+        if not today_idx:
+            return
+        k = float(getattr(config, "BB2_WM_STD", 2.0))
+        per = int(getattr(config, "BB_PERIOD", 20))
+        cl = d["close"].astype(float)
+        ma, sd = cl.rolling(per).mean(), cl.rolling(per).std(ddof=0)
+        up2, lo2 = ma + k * sd, ma - k * sd
+        pc = cl.shift(1)
+        tr = pd.concat([d["high"].astype(float) - d["low"].astype(float), (d["high"].astype(float) - pc).abs(), (d["low"].astype(float) - pc).abs()], axis=1).max(axis=1)
+        atr = tr.rolling(14).mean()
+        _lb = getattr(config, "BB2_WM_LOOKBACK", {15: 40, 60: 30})
+        L = int(_lb.get(_tf, 40)) if isinstance(_lb, dict) else int(_lb)
+        pdi = prev_day_info(df15, now_ist)
+        _h = (pdi or {}).get("high") or (levels or {}).get("high")
+        _l = (pdi or {}).get("low") or (levels or {}).get("low")
+        _c = (pdi or {}).get("close") or (levels or {}).get("prev_close")
+        r1 = s1 = None
+        if _h and _l and _c:
+            _p = (float(_h) + float(_l) + float(_c)) / 3.0
+            r1, s1 = 2 * _p - float(_l), 2 * _p - float(_h)
+        for direction in ("BEARISH", "BULLISH"):          # BEARISH = M (SELL), BULLISH = W (BUY)
+            bull = direction == "BULLISH"
+            if (not bull) and (not is_index) and (not is_comm) and is_fno is False and getattr(config, "CASH_STOCKS_BULLISH_ONLY", False):
+                continue                                   # cash stocks: BUY only
+            for i in today_idx[-2:]:
+                r = d.iloc[i]
+                if pd.isna(up2.iloc[i]) or pd.isna(r["rsi"]):
+                    continue
+                f = _wm_find(d, i, bull, up2, lo2, atr, L)
+                if not f:
+                    continue
+                ct = str(r["timestamp"])
+                if state.already_alerted(saved_state, f"{symbol}::BB2WM{_sfx}", direction, ct):
+                    continue
+                close, o = float(r["close"]), float(r["open"])
+                hi_, lo_ = float(r["high"]), float(r["low"])
+                p = d.iloc[i - 1]
+                vol, pvol = float(r["volume"] or 0), float(p["volume"] or 0)
+                vol_ratio = (vol / pvol) if (vol > 0 and pvol > 0) else None
+                gap = float(r["macd"]) - float(r["macd_sig"])
+                cross_ago, cross_time = None, None
+                for j in range(i, max(i - 300, 0), -1):
+                    g0 = float(d.iloc[j - 1]["macd"]) - float(d.iloc[j - 1]["macd_sig"])
+                    g1 = float(d.iloc[j]["macd"]) - float(d.iloc[j]["macd_sig"])
+                    if (bull and g0 <= 0 < g1) or ((not bull) and g0 >= 0 > g1):
+                        cross_ago, cross_time = i - j, str(d.iloc[j]["timestamp"])
+                        break
+                stl = r["st_line"]
+                try:
+                    _vw = _vwap_at(df15, r["timestamp"]) if _tf < 60 else None
+                except Exception:
+                    _vw = None
+                p1, p2, a_l = f["p1"], f["p2"], f["a_last"]
+                hit = {"symbol": symbol, "direction": direction, "r1": r1, "s1": s1, "instrument_key": instrument_key,
+                       "macd": float(r["macd"]), "macd_sig": float(r["macd_sig"]), "vol_ratio": vol_ratio, "vol_ok": True,
+                       "month_pct": None, "month_days": None, "month_above_avg": None, "close": close,
+                       "day_pct": ((close - float(_c)) / float(_c) * 100.0) if _c else None, "rsi": float(r["rsi"]), "rsi_ok": True,
+                       "macd_ok": (gap > 0) if bull else (gap < 0), "macd_cross_ago": cross_ago, "macd_cross_time": cross_time,
+                       "is_fno": is_fno, "kind": kind_tag, "bb_up": float(up2.iloc[i]), "bb_lo": float(lo2.iloc[i]),
+                       "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": None,
+                       "vwap": _vw, "orb": None, "lot": (None if (is_index or is_comm) else _lot_size(symbol)),
+                       "tf": f"{_tf}-min", "rule": {"rsi_must": False, "macd_must": False, "vol_must": False, "wick_max": 100},
+                       "ohlc": (o, hi_, lo_, close), "move_pct": (abs(close - o) / o * 100.0) if o else 0.0, "move_ok": True,
+                       "mode": "reversal", "bb_std": k, "any3": None, "log_type": "BB2WM",
+                       "pattern": "W" if bull else "M", "neckline": f["N"], "wm_depth_atr": f["depth_atr"], "wm_retr": f["retr"],
+                       "p1_time": str(d.iloc[p1]["timestamp"]), "p1_price": float(d.iloc[p1]["low"] if bull else d.iloc[p1]["high"]),
+                       "p2_time": str(d.iloc[p2]["timestamp"]), "p2_price": float(d.iloc[p2]["low"] if bull else d.iloc[p2]["high"]),
+                       "break_time": str(d.iloc[a_l]["timestamp"]), "break_close": float(d.iloc[a_l]["close"]),
+                       "break_band": float(lo2.iloc[a_l] if bull else up2.iloc[a_l])}
+                state.mark_alerted(saved_state, f"{symbol}::BB2WM{_sfx}", direction, ct)
+                hit["chart_link"] = build_chart_link(symbol, f"{_tf}-min")
+                bb_hits["break"].append(hit)
+    except Exception as e:
+        print(f"BB2 W/M scan failed for {symbol}: {e}", flush=True)
+
+
 def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, instrument_key=None, levels=None, df5=None, do_5m=True):
     """BREAK: candle CLOSES above the upper Bollinger band with RSI >= 70 and Supertrend support (uptrend, close above
     the line), or below the lower band with RSI <= 30 and Supertrend resistance (BEARISH). RE-ENTRY: later, when the
@@ -6649,6 +6827,14 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         _sfx = "" if _tfm_now == 15 else str(_tfm_now)      # 5-min commodity pass keeps its own alert state (no clash with 15-min)
         if (is_index and not getattr(config, "BB_INCLUDE_INDICES", True)) or (is_comm and not getattr(config, "BB_INCLUDE_COMMODITIES", True)):
             return
+        if _tfm_now == 60:      # 2026-12-17: the 1-hour pass runs ONLY the W/M neckline reversal alert
+            if getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_REVERSAL_ENABLED", False) and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
+                _d60 = _bb_eval(df15)
+                if _d60 is not None:
+                    _bb2_wm_scan(symbol, df15, _d60, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm,
+                                 symbol.upper() in fno_underlyings, "Index" if is_index else ("Commodity" if is_comm else ("F&O" if symbol.upper() in fno_underlyings else "Cash")))
+            if not getattr(config, "BB_1H_BREAK_ENABLED", False):
+                return
         _stock_rev_only = False
         if not (is_index or (is_comm and getattr(config, "BB_STANDALONE_COMMODITIES", False))
                 or (not is_index and not is_comm and getattr(config, "BB_ALERT_STOCKS", False))):
@@ -6666,7 +6852,12 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         day = now_ist.date().isoformat()
         today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
         is_fno = symbol.upper() in fno_underlyings
-        if getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
+        _kt = "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash"))
+        if (getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15
+                and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True))):
+            _bb2_wm_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno, _kt)
+        if (getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True))
+                and not (getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_WM_REPLACES_OLD", True))):
             _bb2_reversal_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno,
                                "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash")))
         if _stock_rev_only:
@@ -6733,7 +6924,8 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                     active = active and _bb_last_dir(saved_state, f"{symbol}::BB_BREAK{_sfx}", day) == direction
                 outside = close > float(r["bb_up"]) if bull else close < float(r["bb_lo"])
                 _rules = getattr(config, "BB_RULES", {})
-                _rule = _rules.get(("comm_idx_5" if _tfm_now == 5 else "comm_idx_15") if (is_index or is_comm) else "stock_15", {})
+                _rk = ("comm_idx_5" if _tfm_now == 5 else ("comm_idx_60" if _tfm_now == 60 else "comm_idx_15")) if (is_index or is_comm) else ("stock_60" if _tfm_now == 60 else "stock_15")
+                _rule = _rules.get(_rk) or _rules.get("comm_idx_15" if (is_index or is_comm) else "stock_15", {})
                 _vx = False
                 if five_min is None and is_comm and _tfm_now == 15 and getattr(config, "BB_COMM_VWAP_CROSS_RELAX", False):
                     # 2026-12-03: commodity 15-min - when price CROSSED the session VWAP on this candle (previous close on the other
@@ -6796,6 +6988,16 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                             qualifies = False
                             print(f"BBSKIP {symbol} {ct[11:16]} {direction}: opening 15-min range break nei"
                                   + (f" (range {_ob0['lo']:g}-{_ob0['hi']:g}, close {close:g})" if _ob0 else " (09:15-09:30 data nei / range bakki)"), flush=True)
+                if (not is_index and not is_comm):
+                    base["orb_multi"] = _orb_multi(df15, r["timestamp"], close, bull)
+                    if qualifies and outside and not active and getattr(config, "ORB_ANY_MUST", False):
+                        # MUST (2026-12-17): a stock alerts only when the candle also closes beyond the opening range of 15 / 30 / 60 minutes
+                        # (whichever is broken: above the range high = bullish, below the range low = bearish)
+                        _om = base["orb_multi"]
+                        if not (_om and _om["ok"]):
+                            qualifies = False
+                            _ws = ", ".join(f"{w}m {v['lo']:g}-{v['hi']:g}" for w, v in ((_om or {}).get("wins") or {}).items())
+                            print(f"BBSKIP {symbol} {ct[11:16]} {direction}: ORB 15/30/60 kono range break nei" + (f" ({_ws}, close {close:g})" if _ws else " (range bakki / data nei)"), flush=True)
                 if qualifies and outside and not active and getattr(config, "VWAP_MUST", False):
                     # MUST (2026-12-01): the alert candle's close must be on the right side of the session VWAP (bullish above = support,
                     # bearish below = resistance). Stocks need the VWAP; index / commodity without volume (no VWAP) are not blocked.
@@ -7205,9 +7407,19 @@ def send_bb_summary(hits, now_ist, kind):
             _lot = f" \u00b7 <b>Lot {h['lot']}</b>" if h.get("lot") else ""
             top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{_lot}{sec}  " + "  \u00b7  ".join(links)
                    + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
-            if h.get("mode") == "reversal":
+            if h.get("mode") == "reversal" and h.get("pattern"):
+                top += (f"\n\U0001F4D0 <b>BB({float(h.get('bb_std', 2)):g}) REVERSAL {h['pattern']} \u2192 " + ("BUY" if bull else "SELL")
+                        + f"</b> neckline {h['neckline']:g} " + ("er upore" if bull else "er niche") + " close")
+            elif h.get("mode") == "reversal":
                 top += f"\n\U0001F504 <b>BB({float(h.get('bb_std', 2)):g}) REVERSAL \u2192 " + ("BUY (niche theke green candle band e dhukche)" if bull else "SELL (upor theke red candle band e dhukche)") + "</b>"
-            _ob = h.get("orb")
+            _om = h.get("orb_multi")
+            if _om:   # ORB 15 / 30 / 60: the alert candle's close vs the opening ranges (must when ORB_ANY_MUST)
+                _OKI, _NOI = '\u2705', '\u274C'
+                _lv = []
+                for _w, _v in _om["wins"].items():
+                    _lv.append(f"{_w}m {_OKI if _v['ok'] else _NOI} ({_v['hi'] if bull else _v['lo']:g})")
+                top += f"\n{mk(_om['ok'])} \U0001F680 ORB{' (must)' if getattr(config, 'ORB_ANY_MUST', False) else ' (info)'}: " + " \u00b7 ".join(_lv)
+            _ob = None if _om else h.get("orb")
             if _ob:   # ORB 15m: the alert candle's close vs the 09:15-09:30 range (information, shown on top)
                 _hi, _lo = _ob["hi"], _ob["lo"]
                 if bull:
@@ -7255,7 +7467,12 @@ def send_bb_summary(hits, now_ist, kind):
             _ru = h.get("rule") or {}
             _wm = float(_ru.get("wick_max", 20))
             _after = "  (wick wala candle ignore, ei next solid candle e alert)" if h.get("after_wick") else ""
-            if h.get("mode") == "reversal":
+            if h.get("mode") == "reversal" and h.get("pattern"):
+                _pt = lambda s: (str(s)[8:10] + "/" + str(s)[5:7] + " " + str(s)[11:16]) if str(s)[:10] != str(h["candle_time"])[:10] else str(s)[11:16]
+                body.append(f"\u2705 {h['pattern']} pattern: " + ("low1" if bull else "high1") + f" {h['p1_price']:g} ({_pt(h['p1_time'])}) \u00b7 "
+                            + ("low2" if bull else "high2") + f" {h['p2_price']:g} ({_pt(h['p2_time'])}) \u00b7 neckline {h['neckline']:g}")
+                body.append(f"\u2705 BB({float(h.get('bb_std', 2)):g}): {_pt(h.get('break_time'))} e {'lower' if bull else 'upper'} band {h.get('break_band', band):.2f} er bahire CLOSE (close {h.get('break_close', 0):g}) \u2192 bhitore fire, tarpor {'high' if not bull else 'low'}2 band er bhitore \u2192 close {h['close']:g} neckline " + ("upore" if bull else "niche"))
+            elif h.get("mode") == "reversal":
                 _bt = str(h.get("break_time") or "")[11:16]
                 body.append(f"\u2705 BB({float(h.get('bb_std', 2)):g}): {_bt} e {'lower' if bull else 'upper'} band {h.get('break_band', band):.2f} er bahire CLOSE hoyechhilo (close {h.get('break_close', 0):g}) \u2192 {'green' if bull else 'red'} candle band er BHETORE close (close {h['close']:g})")
             elif h.get("mode") == "pullback":
@@ -7354,6 +7571,8 @@ def send_bb_summary(hits, now_ist, kind):
                     if h.get("move_pct") is not None:
                         _t1 += f" \u00b7 move {h['move_pct']:.2f}%"
                     _tb.append(_t1)
+                    if h.get("pattern"):
+                        _tb.append(f"{h['pattern']}: {h['p1_price']:g} \u2192 {h['p2_price']:g} \u00b7 neckline {h['neckline']:g}")
                     _p2 = []
                     if h.get("mode") != "reversal":
                         _ca2 = h.get("macd_cross_ago")
@@ -8219,8 +8438,12 @@ def _run_bb_live():
         except Exception:
             _c5h, _c5m = 9, 0
         groups.append(("B", dt.time(9, 0), lambda n, _t=dt.time(_c5h, _c5m): _t <= n.time() <= dt.time(23, 40), 5, "B5"))
+    if getattr(config, "BB_1H_ENABLED", False):       # 2026-12-17: 1-hour candles (09:15 / 09:00 origin) - only the W/M reversal runs in these passes
+        groups.append(("A", dt.time(9, 15), lambda n: dt.time(9, 15) <= n.time() <= dt.time(15, 40), 60, "A60"))
+        groups.append(("B", dt.time(9, 0), lambda n: dt.time(9, 0) <= n.time() <= dt.time(23, 40), 60, "B60"))
     done, rsi_try, rsi_thr, open_done = set(), None, None, False
     _dbb_started = [False]
+    _eve_try = [None]
     while True:
         now = _now_ist()
         if now >= end_dt:
@@ -8290,6 +8513,17 @@ def _run_bb_live():
                         _TF_FORCE15[0] = False
             except Exception as e:
                 print(f"Opening 15-min bias report failed: {e}", flush=True)
+        try:   # 2026-12-17: day-end daily BB cross summary (today's daily candle) from the bb_live job, retried every 10 min until sent
+            if getattr(config, "DAILY_BB_ENABLED", False) and getattr(config, "DAILY_BB_EVENING_ENABLED", True):
+                _eh, _em = (int(x) for x in config.DAILY_BB_EVENING_RUN_AFTER.split(":"))
+                _uh, _um = (int(x) for x in config.DAILY_BB_EVENING_UNTIL.split(":"))
+                if (dt.time(_eh, _em) <= now.time() <= dt.time(_uh, _um) and now.weekday() < 5
+                        and (_eve_try[0] is None or (now - _eve_try[0]).total_seconds() > 600)):
+                    _eve_try[0] = now
+                    threading.Thread(target=maybe_run_daily_bb_once_a_day, args=(now,), daemon=True).start()
+                nxt.append(now.replace(hour=_eh, minute=_em, second=5, microsecond=0)) if now.time() < dt.time(_eh, _em) else None
+        except Exception as _e:
+            print(f"daily_bb evening from bb_live failed: {_e}", flush=True)
         try:   # end-of-day RSI summary in a background thread (never delays a candle pass)
             if (getattr(config, "RSI_SUMMARY_ENABLED", False) and (rsi_thr is None or not rsi_thr.is_alive())
                     and (rsi_try is None or (now - rsi_try).total_seconds() > 600)):

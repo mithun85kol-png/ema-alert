@@ -1640,3 +1640,33 @@ DAILY_BB_EVENING_ENABLED = False     # the 15:45 day-end report is OFF (set True
 
 # 2026-12-17: daily BB summary is triggered from the bb_live loop (no extra cron job needed)
 DAILY_BB_FROM_BB_LIVE = True
+
+
+# ====================================================================================================================================
+# 2026-12-17: W / M NECKLINE REVERSAL (BB std 2) - 15-min and 1-hour candles, stocks + index + commodities
+#   M (SELL): a candle CLOSES above the upper band(2) -> price comes back inside -> falls to a valley (NECKLINE = lowest low) -> makes a
+#             LOWER high (second top, close inside the band) -> a candle CLOSES BELOW the neckline = alert.
+#   W (BUY) : the mirror image (close below the lower band, a HIGHER low, close ABOVE the neckline).
+#   RSI / MACD / VWAP are information only. Cash stocks: BUY (W) only.
+# ====================================================================================================================================
+BB2_WM_ENABLED = True
+BB2_WM_REPLACES_OLD = True       # True: the old "outside close -> first candle back inside" reversal is OFF (W/M replaces it). False: both run
+BB2_WM_STD = 2.0                 # band std used for the first top / bottom
+BB2_WM_TF = (15, 60)             # candle sizes (minutes) the W/M scan runs on
+BB2_WM_LOOKBACK = {15: 40, 60: 30}   # how many candles back the first top / bottom (outside close) may be
+BB2_WM_MIN_BARS = 4              # minimum candles from the first top to the second top
+BB2_WM_MIN_DEPTH_ATR = 1.0       # the leg (first top -> neckline) must be at least this many ATR(14)
+BB2_WM_P2_MIN_RETRACE = 0.5      # the second top must retrace at least 50% of the first leg (no tiny bounce)
+BB2_WM_P2_INSIDE = "close"       # "close": second top's CLOSE inside the band; "high": its whole high / low inside the band (stricter)
+BB_1H_ENABLED = True             # live loop also runs a 1-hour pass (09:15 / 09:00 origin) - ONLY the W/M reversal runs in it
+
+
+# 2026-12-18: the "FINAL ALERT PLAN" block (stock BB break ON, ORB must, 20% outside, 1-hour break, *_60 rules) was REMOVED on the user's request.
+#   BB break rules stay as before (stock_15 / comm_idx_15 / comm_idx_5 above). The 1-hour pass runs ONLY the W/M reversal.
+BB_1H_BREAK_ENABLED = False
+ORB_ANY_MUST = False
+DAILY_BB_RUN_AFTER = "09:10"
+DAILY_BB_EVENING_ENABLED = True
+DAILY_BB_EVENING_RUN_AFTER = "15:45"
+DAILY_BB_EVENING_UNTIL = "17:30"
+DAILY_BB_PERF_ENABLED = False     # no performance report
