@@ -1709,3 +1709,11 @@ BB2_MID_NEAR_PCT = 2.0                # P2 high / low must come within this % of
 BB2_MID_LOOKBACK = 30                 # P1 (outside close) at most this many 1-hour candles back
 BB2_MID_MIN_BARS = 3                  # candles from the last outside close to P2
 BB2_MID_MIN_DEPTH_ATR = 1.0           # pull-back between P1 and P2 at least this many ATR(14)
+
+
+# 2026-12-19: SQUEEZE BREAK tag on the BB break alert (BB width method). Bold "SQUEEZE BREAK" line at the top of the alert.
+SQUEEZE_ENABLED = True
+SQUEEZE_LOOKBACK = 100        # width is compared with the last N candles
+SQUEEZE_PCT = 25              # squeeze = width within the lowest 25 % of those candles
+SQUEEZE_MIN_CANDLES = 8       # at least this many squeeze candles in a row
+SQUEEZE_MAX_GAP = 2           # the squeeze must have ended at most this many candles before the break candle

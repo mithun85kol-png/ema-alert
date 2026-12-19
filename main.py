@@ -5794,6 +5794,35 @@ def _macd15_allowed(symbol):
     return bool(getattr(config, "MACD15_ALERT_ENABLED", True))
 
 
+def _bb_squeeze_info(d, i):
+    """SQUEEZE BREAK tag (2026-12-19), BB width method: width = (upper - lower) / middle. A candle is in a squeeze when its width is within the
+    lowest SQUEEZE_PCT % of the last SQUEEZE_LOOKBACK candles. The break candle i gets the tag when the candles right before it
+    (the last squeeze candle at most SQUEEZE_MAX_GAP candles back) were in a squeeze for at least SQUEEZE_MIN_CANDLES in a row.
+    Returns {"n": run length} or None. Never raises."""
+    try:
+        if not getattr(config, "SQUEEZE_ENABLED", True):
+            return None
+        look = int(getattr(config, "SQUEEZE_LOOKBACK", 100)); pct = float(getattr(config, "SQUEEZE_PCT", 25))
+        minc = int(getattr(config, "SQUEEZE_MIN_CANDLES", 8)); gap = int(getattr(config, "SQUEEZE_MAX_GAP", 2))
+        up, lo = d["bb_up"].astype(float), d["bb_lo"].astype(float)
+        w = ((up - lo) / ((up + lo) / 2.0)).tolist()
+        def sq(j):
+            seg = [x for x in w[max(0, j - look + 1):j + 1] if x == x]
+            if len(seg) < 30 or w[j] != w[j]:
+                return False
+            return w[j] <= float(pd.Series(seg).quantile(pct / 100.0))
+        j0 = next((j for j in range(i - 1, max(i - gap - 1, 0), -1) if sq(j)), None)
+        if j0 is None:
+            return None
+        n = 0
+        j = j0
+        while j >= 0 and sq(j):
+            n += 1; j -= 1
+        return {"n": n} if n >= minc else None
+    except Exception:
+        return None
+
+
 def _bb_candle_check(d, i, bull):
     """Bollinger condition on candle i of the _bb_eval frame d (2026-11-24):
       * >= BB_CANDLE_OUTSIDE_PCT % of the candle's range (low..high) lies outside the band AND it closes outside
@@ -7267,6 +7296,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                         continue
                     state.mark_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct)
                     base["chart_link"] = build_chart_link(symbol, f"{_bb_tf_min()}-min")
+                    base["squeeze"] = _bb_squeeze_info(d, int(r.name))
                     bb_hits["break"].append(base)
                     base["log_type"] = "BB"
                     _log_orb15_for_eod(saved_state, base, symbol, instrument_key)
@@ -7655,6 +7685,8 @@ def send_bb_summary(hits, now_ist, kind):
             _lot = f" \u00b7 <b>Lot {h['lot']}</b>" if h.get("lot") else ""
             top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{_lot}{sec}  " + "  \u00b7  ".join(links)
                    + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
+            if h.get("squeeze"):      # 2026-12-19: bold tag at the very top of the message
+                top = (f"\U0001F525 <b>SQUEEZE BREAK</b> \u2014 {h['squeeze']['n']} candle squeeze er por " + ("BUY \U0001F4C8" if bull else "SELL \U0001F4C9") + "\n" + top)
             if h.get("mode") == "reversal" and h.get("mid_line") is not None:
                 top += (f"\n\U0001F4D0 <b>BB({float(h.get('bb_std', 1.2)):g}) MIDDLE-LINE REVERSAL {h['pattern']} \u2192 " + ("BUY" if bull else "SELL")
                         + f"</b> middle line {h['mid_line']:.2f} er " + ("upore" if bull else "niche") + " close" + (" \U0001F4AA <b>STRONG</b> (neckline o bhenge)" if h.get("mid_strong") else ""))
