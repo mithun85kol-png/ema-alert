@@ -369,6 +369,7 @@ def resample_15min(df):
     return out
 
 
+_DL_WARNED = [False]
 _TF_OVR = [None]        # set to 5 while the commodity 5-min live pass runs (candle size override for that pass only)
 _TF_FORCE15 = [False]    # True only while the 09:31 Opening-15-min report runs (it needs real 15-min candles)
 
@@ -5136,6 +5137,77 @@ def _dbb_performance(preps, latest, rsi_min, lower_on, days):
     return sorted(out, key=lambda r: (r["entry_date"], r["symbol"]))
 
 
+
+def _dlist_save(asof, ups, lows):
+    """2026-12-19: remember the daily BB(2.0) list (close outside the band) so the live 15-min / 1-hour stock alert can use it.
+    One state key per stock (DL::SYMBOL:UP / :DOWN = list of as-of dates) + DLIST_META:ASOF = list of as-of dates, so
+    merge_state.py (union of lists) keeps it safe across concurrent runs."""
+    st = state.load_state()
+    for r in ups:
+        state.mark_alerted(st, f"DL::{r['symbol']}", "UP", asof)
+    for r in lows:
+        state.mark_alerted(st, f"DL::{r['symbol']}", "DOWN", asof)
+    state.mark_alerted(st, "DLIST_META", "ASOF", asof)
+    _save_state_merged(st)
+
+
+def _dlist_dir(saved_state, symbol, today):
+    """(asof, direction) of `symbol` in the latest daily list whose as-of date is BEFORE today. direction = "UP" (closed above the
+    upper band -> BUY only), "DOWN" (below the lower band -> SELL only) or None (not in the list). asof None = no list at all."""
+    try:
+        asofs = sorted(a for a in state._get_times(saved_state, "DLIST_META:ASOF") if str(a)[:10] < str(today)[:10])
+        if not asofs:
+            return None, None
+        a = asofs[-1]
+        if str(a) in state._get_times(saved_state, f"DL::{symbol}:UP"):
+            return a, "UP"
+        if str(a) in state._get_times(saved_state, f"DL::{symbol}:DOWN"):
+            return a, "DOWN"
+        return a, None
+    except Exception:
+        return None, None
+
+
+def _dbb_ic_rows(now_ist, use_today, period, k):
+    """Daily BB(k) close-outside-band for NIFTY 50 / NIFTY BANK / SENSEX and the MCX commodities (separate section of the daily report).
+    Commodities only in the morning report (the MCX day candle is still forming at 15:45). Returns (ups, lows, checked). Never raises."""
+    ups, lows, checked = [], [], 0
+    try:
+        today_str = now_ist.date().isoformat()
+        wl = {}
+        try:
+            wl.update(instruments.resolve_indices(config.INDICES))
+        except Exception as e:
+            print(f"Daily BB index list failed: {e}", flush=True)
+        if not use_today:
+            try:
+                wl.update(instruments.resolve_mcx_nearest_futures(config.COMMODITIES))
+            except Exception as e:
+                print(f"Daily BB commodity list failed: {e}", flush=True)
+        if not wl:
+            return ups, lows, checked
+        hist, failed = _fetch_daily_histories(wl, 260, include_today=use_today)
+        for sym, h in hist.items():
+            try:
+                if not use_today or sym in config.COMMODITIES:
+                    h = [r for r in h if str(r["date"])[:10] < today_str]
+                if len(h) < period + 16:
+                    print(f"Daily BB {sym}: only {len(h)} daily candles - skipped", flush=True)
+                    continue
+                pr = _dbb_prepare(h, period, k)
+                checked += 1
+                res = _dbb_at(pr, len(h) - 1, 0, True)
+                if res:
+                    (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym))
+            except Exception as e:
+                print(f"Daily BB (index/commodity) {sym} failed: {e}", flush=True)
+        if failed:
+            print(f"Daily BB index/commodity fetch failed: {failed}", flush=True)
+    except Exception as e:
+        print(f"Daily BB index/commodity section failed: {e}", flush=True)
+    return ups, lows, checked
+
+
 def run_daily_bb_report(now_ist):
     """Every morning: F&O stocks whose LAST COMPLETED daily candle closed ABOVE the daily upper Bollinger band
     (20, 2) with daily RSI > DAILY_BB_RSI_MIN (65). One summary with sector + Chart, strongest RSI first.
@@ -5196,6 +5268,11 @@ def run_daily_bb_report(now_ist):
                     (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym))
             except Exception as e:
                 print(f"Daily BB: {sym} failed: {e}", flush=True)
+        try:   # 2026-12-19: this list drives the live stock BB alert (15-min + 1-hour): only listed stocks, list direction only
+            _dlist_save(latest, ups, lows)
+            print(f"Daily list saved: as-of {latest}, {len(ups)} upper, {len(lows)} lower", flush=True)
+        except Exception as e:
+            print(f"Daily list save failed: {e}", flush=True)
         day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
         when = "AJKER (day-end)" if use_today else "AGER DIN"
         if getattr(config, "DAILY_BB_SIMPLE", False):
@@ -5226,6 +5303,20 @@ def run_daily_bb_report(now_ist):
             if not getattr(config, "DAILY_BB_NOTIFY_WHEN_EMPTY", True):
                 return True
             body.append(f"{day_txt} e kono F&amp;O stock upper band er upore close kore ni (RSI &gt; {rsi_min:g}).")
+        if getattr(config, "DAILY_BB_IC_ENABLED", True):     # 2026-12-19: separate section for index + commodity
+            _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
+            body.append("")
+            body.append(f"\U0001F4C8 <b>INDEX / COMMODITY \u2014 daily BB({k:g}) band er baire close</b> ({_ic} ta check)")
+            if not _iu and not _il:
+                body.append("kono index / commodity daily band er baire close kore ni.")
+            for _rows, _ic_, _w in ((_iu, "\U0001F7E2", "upper"), (_il, "\U0001F534", "lower")):
+                for r in sorted(_rows, key=lambda r: r["symbol"]):
+                    _kind = "Index" if r["symbol"] in config.INDICES else "Commodity"
+                    body.append(f"{_ic_} <b>{_html.escape(r['symbol'])}</b> [{_kind}] <a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
+                                f"    {r['close']:g} ({r['chg']:+.2f}%) \u00b7 {_w} band {r['band']:.2f} ({r['away']:+.1f}%) \u00b7 RSI {r['rsi']:.1f}"
+                                + (f" \u00b7 {r['days_out']} din dhore baire" if r.get("days_out", 1) > 1 else " \u00b7 prothom din"))
+            if use_today:
+                body.append("<i>(commodity er daily candle shokaler report e ase)</i>")
         _post_html_chunks(head, body, "daily_bb")
         if getattr(config, "DAILY_BB_PERF_ENABLED", True):
             try:
@@ -6814,6 +6905,152 @@ def _bb2_wm_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key,
         print(f"BB2 W/M scan failed for {symbol}: {e}", flush=True)
 
 
+def _mid_find(d, i, bull, up2, lo2, ma, atr, L):
+    """Middle-line reversal setup completed by candle i (see _bb2_mid_scan). Returns a dict or None.
+    M (bear): P1 = top of an excursion that CLOSED above the upper band; later P2 = a swing high whose HIGH is within BB2_MID_NEAR_PCT
+    of the upper band, CLOSE inside the band and above the middle line (the high may be above or below P1); the pull-back between
+    P1 and P2 must be at least BB2_MID_MIN_DEPTH_ATR x ATR; candle i is the FIRST candle after P2 that CLOSES below the middle line.
+    W (bull) is the mirror image."""
+    hi = d["high"].astype(float).tolist()
+    lo = d["low"].astype(float).tolist()
+    cl = d["close"].astype(float).tolist()
+    upv, lov, mav = up2.tolist(), lo2.tolist(), ma.tolist()
+    nan = lambda x: x != x
+    near = float(getattr(config, "BB2_MID_NEAR_PCT", 2.0)) / 100.0
+    min_depth = float(getattr(config, "BB2_MID_MIN_DEPTH_ATR", 1.0))
+    minbars = max(2, int(getattr(config, "BB2_MID_MIN_BARS", 3)))
+    outside = (lambda j: cl[j] < lov[j]) if bull else (lambda j: cl[j] > upv[j])
+    if nan(mav[i]) or not ((cl[i] > mav[i]) if bull else (cl[i] < mav[i])):
+        return None
+    lo_i = max(i - L, 1)
+    a_last = next((j for j in range(i - 1, lo_i - 1, -1) if not nan(upv[j]) and outside(j)), None)
+    if a_last is None or a_last + minbars > i - 1:
+        return None
+    a_first = a_last
+    while a_first - 1 >= 0 and not nan(upv[a_first - 1]) and outside(a_first - 1):
+        a_first -= 1
+    exc = range(a_first, a_last + 1)
+    p1 = min(exc, key=lambda j: lo[j]) if bull else max(exc, key=lambda j: hi[j])
+    for p2 in range(i - 1, a_last + minbars - 1, -1):
+        if nan(upv[p2]) or nan(mav[p2]):
+            continue
+        if bull:
+            if lo[p2] > lo[p2 - 1] or (p2 + 1 <= i - 1 and lo[p2] > lo[p2 + 1]):
+                continue                                       # swing low
+            if not (lo[p2] <= lov[p2] * (1 + near)) or cl[p2] < lov[p2] or cl[p2] > mav[p2]:
+                continue                                       # low touches / is near the lower band, CLOSE inside the band, below the middle line
+            if any(cl[q] > mav[q] for q in range(p2 + 1, i)):
+                continue                                       # i must be the FIRST close beyond the middle line
+            N = max(hi[a_last + 1:p2])
+            leg = N - min(lo[p1], lo[p2])
+            strong = cl[i] > N
+        else:
+            if hi[p2] < hi[p2 - 1] or (p2 + 1 <= i - 1 and hi[p2] < hi[p2 + 1]):
+                continue                                       # swing high
+            if not (hi[p2] >= upv[p2] * (1 - near)) or cl[p2] > upv[p2] or cl[p2] < mav[p2]:
+                continue
+            if any(cl[q] < mav[q] for q in range(p2 + 1, i)):
+                continue
+            N = min(lo[a_last + 1:p2])
+            leg = max(hi[p1], hi[p2]) - N
+            strong = cl[i] < N
+        a = atr.iloc[p2]
+        if nan(a) or a <= 0 or leg < min_depth * a:
+            continue
+        return {"p1": p1, "p2": p2, "N": float(N), "a_last": a_last, "depth_atr": float(leg / a), "retr": 0.0, "strong": bool(strong)}
+    return None
+
+
+def _bb2_mid_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno, kind_tag):
+    """1-HOUR MIDDLE-LINE REVERSAL (2026-12-19), Bollinger BB2_MID_STD (1.2), stock + index + commodity, no daily filter.
+    M (SELL): P1 = a candle CLOSED above the upper band; price pulls back; P2 = a high within BB2_MID_NEAR_PCT of the upper band whose
+    CLOSE is inside the band (P2 may be higher or lower than P1); alert = the FIRST candle that CLOSES BELOW the middle line (20 SMA).
+    If it also closes below the neckline (lowest low between P1 and P2) it is marked STRONG. W (BUY) is the mirror image.
+    Own alert state (::BB2MID60). RSI / MACD / VWAP are information only. Never raises."""
+    try:
+        _tf = _bb_tf_min()
+        if _tf not in {int(x) for x in getattr(config, "BB2_MID_TF", (60,))}:
+            return
+        d = d.copy(deep=False)
+        d.attrs = {}
+        day = now_ist.date().isoformat()
+        _sfx = "" if _tf == 15 else str(_tf)
+        today_idx = [i for i in range(len(d)) if str(d.iloc[i]["timestamp"]).startswith(day)]
+        if not today_idx:
+            return
+        k = float(getattr(config, "BB2_MID_STD", 1.2))
+        per = int(getattr(config, "BB_PERIOD", 20))
+        cl = d["close"].astype(float)
+        ma, sd = cl.rolling(per).mean(), cl.rolling(per).std(ddof=0)
+        up2, lo2 = ma + k * sd, ma - k * sd
+        pc = cl.shift(1)
+        tr = pd.concat([d["high"].astype(float) - d["low"].astype(float), (d["high"].astype(float) - pc).abs(), (d["low"].astype(float) - pc).abs()], axis=1).max(axis=1)
+        atr = tr.rolling(14).mean()
+        L = int(getattr(config, "BB2_MID_LOOKBACK", 30))
+        pdi = prev_day_info(df15, now_ist)
+        _h = (pdi or {}).get("high") or (levels or {}).get("high")
+        _l = (pdi or {}).get("low") or (levels or {}).get("low")
+        _c = (pdi or {}).get("close") or (levels or {}).get("prev_close")
+        r1 = s1 = None
+        if _h and _l and _c:
+            _p = (float(_h) + float(_l) + float(_c)) / 3.0
+            r1, s1 = 2 * _p - float(_l), 2 * _p - float(_h)
+        for direction in ("BEARISH", "BULLISH"):          # BEARISH = M (SELL), BULLISH = W (BUY)
+            bull = direction == "BULLISH"
+            if (not bull) and (not is_index) and (not is_comm) and is_fno is False and getattr(config, "CASH_STOCKS_BULLISH_ONLY", False):
+                continue                                   # cash stocks: BUY only
+            for i in today_idx[-2:]:
+                r = d.iloc[i]
+                if pd.isna(up2.iloc[i]) or pd.isna(r["rsi"]):
+                    continue
+                f = _mid_find(d, i, bull, up2, lo2, ma, atr, L)
+                if not f:
+                    continue
+                ct = str(r["timestamp"])
+                if state.already_alerted(saved_state, f"{symbol}::BB2MID{_sfx}", direction, ct):
+                    continue
+                close, o = float(r["close"]), float(r["open"])
+                hi_, lo_ = float(r["high"]), float(r["low"])
+                p = d.iloc[i - 1]
+                vol, pvol = float(r["volume"] or 0), float(p["volume"] or 0)
+                vol_ratio = (vol / pvol) if (vol > 0 and pvol > 0) else None
+                gap = float(r["macd"]) - float(r["macd_sig"])
+                cross_ago, cross_time = None, None
+                for j in range(i, max(i - 300, 0), -1):
+                    g0 = float(d.iloc[j - 1]["macd"]) - float(d.iloc[j - 1]["macd_sig"])
+                    g1 = float(d.iloc[j]["macd"]) - float(d.iloc[j]["macd_sig"])
+                    if (bull and g0 <= 0 < g1) or ((not bull) and g0 >= 0 > g1):
+                        cross_ago, cross_time = i - j, str(d.iloc[j]["timestamp"])
+                        break
+                stl = r["st_line"]
+                try:
+                    _vw = _vwap_at(df15, r["timestamp"]) if _tf < 60 else None
+                except Exception:
+                    _vw = None
+                p1, p2, a_l = f["p1"], f["p2"], f["a_last"]
+                hit = {"symbol": symbol, "direction": direction, "r1": r1, "s1": s1, "instrument_key": instrument_key,
+                       "macd": float(r["macd"]), "macd_sig": float(r["macd_sig"]), "vol_ratio": vol_ratio, "vol_ok": True,
+                       "month_pct": None, "month_days": None, "month_above_avg": None, "close": close,
+                       "day_pct": ((close - float(_c)) / float(_c) * 100.0) if _c else None, "rsi": float(r["rsi"]), "rsi_ok": True,
+                       "macd_ok": (gap > 0) if bull else (gap < 0), "macd_cross_ago": cross_ago, "macd_cross_time": cross_time,
+                       "is_fno": is_fno, "kind": kind_tag, "bb_up": float(up2.iloc[i]), "bb_lo": float(lo2.iloc[i]),
+                       "st_line": None if (stl is None or pd.isna(stl)) else float(stl), "candle_time": ct, "five_min": None,
+                       "vwap": _vw, "orb": None, "lot": (None if (is_index or is_comm) else _lot_size(symbol)),
+                       "tf": f"{_tf}-min", "rule": {"rsi_must": False, "macd_must": False, "vol_must": False, "wick_max": 100},
+                       "ohlc": (o, hi_, lo_, close), "move_pct": (abs(close - o) / o * 100.0) if o else 0.0, "move_ok": True,
+                       "mode": "reversal", "bb_std": k, "any3": None, "log_type": "BB2MID",
+                       "pattern": "W" if bull else "M", "mid_line": float(ma.iloc[i]), "mid_strong": bool(f["strong"]), "neckline": f["N"], "wm_depth_atr": f["depth_atr"], "wm_retr": f["retr"],
+                       "p1_time": str(d.iloc[p1]["timestamp"]), "p1_price": float(d.iloc[p1]["low"] if bull else d.iloc[p1]["high"]),
+                       "p2_time": str(d.iloc[p2]["timestamp"]), "p2_price": float(d.iloc[p2]["low"] if bull else d.iloc[p2]["high"]),
+                       "break_time": str(d.iloc[a_l]["timestamp"]), "break_close": float(d.iloc[a_l]["close"]),
+                       "break_band": float(lo2.iloc[a_l] if bull else up2.iloc[a_l])}
+                state.mark_alerted(saved_state, f"{symbol}::BB2MID{_sfx}", direction, ct)
+                hit["chart_link"] = build_chart_link(symbol, f"{_tf}-min")
+                bb_hits["break"].append(hit)
+    except Exception as e:
+        print(f"BB2 middle-line scan failed for {symbol}: {e}", flush=True)
+
+
 def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, instrument_key=None, levels=None, df5=None, do_5m=True):
     """BREAK: candle CLOSES above the upper Bollinger band with RSI >= 70 and Supertrend support (uptrend, close above
     the line), or below the lower band with RSI <= 30 and Supertrend resistance (BEARISH). RE-ENTRY: later, when the
@@ -6827,12 +7064,12 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         _sfx = "" if _tfm_now == 15 else str(_tfm_now)      # 5-min commodity pass keeps its own alert state (no clash with 15-min)
         if (is_index and not getattr(config, "BB_INCLUDE_INDICES", True)) or (is_comm and not getattr(config, "BB_INCLUDE_COMMODITIES", True)):
             return
-        if _tfm_now == 60:      # 2026-12-17: the 1-hour pass runs ONLY the W/M neckline reversal alert
-            if getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_REVERSAL_ENABLED", False) and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True)):
+        if _tfm_now == 60:      # 2026-12-19: 1-hour pass = middle-line reversal (all) + BB break (daily-list stocks / index / commodity)
+            if getattr(config, "BB2_MID_ENABLED", False) and getattr(config, "BB2_REVERSAL_ENABLED", False):
                 _d60 = _bb_eval(df15)
                 if _d60 is not None:
-                    _bb2_wm_scan(symbol, df15, _d60, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm,
-                                 symbol.upper() in fno_underlyings, "Index" if is_index else ("Commodity" if is_comm else ("F&O" if symbol.upper() in fno_underlyings else "Cash")))
+                    _bb2_mid_scan(symbol, df15, _d60, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm,
+                                  symbol.upper() in fno_underlyings, "Index" if is_index else ("Commodity" if is_comm else ("F&O" if symbol.upper() in fno_underlyings else "Cash")))
             if not getattr(config, "BB_1H_BREAK_ENABLED", False):
                 return
         _stock_rev_only = False
@@ -6854,7 +7091,7 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
         is_fno = symbol.upper() in fno_underlyings
         _kt = "Index" if is_index else ("Commodity" if is_comm else ("F&O" if is_fno else "Cash"))
         if (getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15
-                and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True))):
+                and (is_index or is_comm or getattr(config, "BB2_WM_STOCKS_15", False))):
             _bb2_wm_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key, levels, is_index, is_comm, is_fno, _kt)
         if (getattr(config, "BB2_REVERSAL_ENABLED", False) and _bb_tf_min() == 15 and (is_index or is_comm or getattr(config, "BB2_REVERSAL_STOCKS", True))
                 and not (getattr(config, "BB2_WM_ENABLED", False) and getattr(config, "BB2_WM_REPLACES_OLD", True))):
@@ -6916,6 +7153,17 @@ def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits
                                                    and getattr(config, "CASH_STOCKS_BULLISH_ONLY", False))):
                     continue
                 bull = direction == "BULLISH"
+                if (not is_index and not is_comm and getattr(config, "STOCK_BB_DAILY_FILTER", False) and five_min is None):
+                    # 2026-12-19: stock BB break only for stocks that closed outside the DAILY BB(2.0) band on the previous trading day:
+                    # upper list -> BUY only, lower list -> SELL only (cash stock: BUY only, above)
+                    _dl_asof, _dl_dir = _dlist_dir(saved_state, symbol, day)
+                    if _dl_asof is None:
+                        if not _DL_WARNED[0]:
+                            _DL_WARNED[0] = True
+                            print("DLIST: daily BB list nei (09:10 report ekhono hoy ni / state e nei) - stock BB alert skip", flush=True)
+                        continue
+                    if _dl_dir != ("UP" if bull else "DOWN"):
+                        continue
                 brk = _bb_times(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, day)
                 rev = _bb_times(saved_state, f"{symbol}::BB_REENTRY{_sfx}", direction, day)
                 active = bool(brk) and (not rev or max(brk) > max(rev))
@@ -7407,7 +7655,10 @@ def send_bb_summary(hits, now_ist, kind):
             _lot = f" \u00b7 <b>Lot {h['lot']}</b>" if h.get("lot") else ""
             top = (f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{_lot}{sec}  " + "  \u00b7  ".join(links)
                    + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
-            if h.get("mode") == "reversal" and h.get("pattern"):
+            if h.get("mode") == "reversal" and h.get("mid_line") is not None:
+                top += (f"\n\U0001F4D0 <b>BB({float(h.get('bb_std', 1.2)):g}) MIDDLE-LINE REVERSAL {h['pattern']} \u2192 " + ("BUY" if bull else "SELL")
+                        + f"</b> middle line {h['mid_line']:.2f} er " + ("upore" if bull else "niche") + " close" + (" \U0001F4AA <b>STRONG</b> (neckline o bhenge)" if h.get("mid_strong") else ""))
+            elif h.get("mode") == "reversal" and h.get("pattern"):
                 top += (f"\n\U0001F4D0 <b>BB({float(h.get('bb_std', 2)):g}) REVERSAL {h['pattern']} \u2192 " + ("BUY" if bull else "SELL")
                         + f"</b> neckline {h['neckline']:g} " + ("er upore" if bull else "er niche") + " close")
             elif h.get("mode") == "reversal":
@@ -7467,7 +7718,12 @@ def send_bb_summary(hits, now_ist, kind):
             _ru = h.get("rule") or {}
             _wm = float(_ru.get("wick_max", 20))
             _after = "  (wick wala candle ignore, ei next solid candle e alert)" if h.get("after_wick") else ""
-            if h.get("mode") == "reversal" and h.get("pattern"):
+            if h.get("mode") == "reversal" and h.get("mid_line") is not None:
+                _pt = lambda s: (str(s)[8:10] + "/" + str(s)[5:7] + " " + str(s)[11:16]) if str(s)[:10] != str(h["candle_time"])[:10] else str(s)[11:16]
+                body.append(f"\u2705 {h['pattern']} pattern: " + ("low1" if bull else "high1") + f" {h['p1_price']:g} ({_pt(h['p1_time'])}) \u00b7 "
+                            + ("low2" if bull else "high2") + f" {h['p2_price']:g} ({_pt(h['p2_time'])}) \u00b7 neckline {h['neckline']:g}")
+                body.append(f"\u2705 BB({float(h.get('bb_std', 1.2)):g}): {_pt(h.get('break_time'))} e {'lower' if bull else 'upper'} band er bahire CLOSE \u2192 bhitore fire \u2192 {'low' if bull else 'high'}2 band er kache, close band er bhitore \u2192 close {h['close']:g} middle line {h['mid_line']:.2f} er " + ("upore" if bull else "niche"))
+            elif h.get("mode") == "reversal" and h.get("pattern"):
                 _pt = lambda s: (str(s)[8:10] + "/" + str(s)[5:7] + " " + str(s)[11:16]) if str(s)[:10] != str(h["candle_time"])[:10] else str(s)[11:16]
                 body.append(f"\u2705 {h['pattern']} pattern: " + ("low1" if bull else "high1") + f" {h['p1_price']:g} ({_pt(h['p1_time'])}) \u00b7 "
                             + ("low2" if bull else "high2") + f" {h['p2_price']:g} ({_pt(h['p2_time'])}) \u00b7 neckline {h['neckline']:g}")

@@ -1670,3 +1670,42 @@ DAILY_BB_EVENING_ENABLED = True
 DAILY_BB_EVENING_RUN_AFTER = "15:45"
 DAILY_BB_EVENING_UNTIL = "17:30"
 DAILY_BB_PERF_ENABLED = False     # no performance report
+
+
+# ====================================================================================================================================
+# 2026-12-19 (v179) FINAL ALERT SET
+#   Daily BB (2.0) list: stocks (F&O + Nifty 500, liquid) + a separate Index / Commodity section. Everything else uses BB 1.2.
+#   Stock alert   = BB break (15-min AND 1-hour) ONLY for stocks that closed outside the DAILY band on the previous trading day
+#                   (upper list = BUY only, lower list = SELL only; cash stock BUY only). The old stock MACD alert is OFF.
+#   Index / commodity = BB break 15-min AND 1-hour (no daily filter), same conditions.
+#   Break condition (all): candle closes outside BB(1.2), >= 25% of the candle outside, RSI 60/40 MUST, MACD side MUST. VWAP / volume /
+#   daily-monthly RSI / OI = information only.
+#   Reversal: 1-hour MIDDLE-LINE reversal (stock + index + commodity, no daily filter). W/M neckline reversal: 15-min, index + commodity only.
+# ====================================================================================================================================
+MACD15_ALERT_ENABLED = False          # stock MACD alert (full job) OFF - replaced by the BB alert
+BB_ALERT_STOCKS = True                # stock BB break ON (only daily-list stocks, see STOCK_BB_DAILY_FILTER)
+STOCK_BB_DAILY_FILTER = True
+BB_1H_ENABLED = True
+BB_1H_BREAK_ENABLED = True            # 1-hour BB break for stock (daily list) / index / commodity
+_BB_RULE_FINAL = {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": False,
+                  "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False}
+BB_RULES["stock_15"] = dict(_BB_RULE_FINAL)
+BB_RULES["stock_60"] = dict(_BB_RULE_FINAL)
+BB_RULES["comm_idx_15"] = dict(_BB_RULE_FINAL)
+BB_RULES["comm_idx_60"] = dict(_BB_RULE_FINAL)
+BB_STD = 1.2
+DAILY_BB_STD = 2.0
+DAILY_BB_IC_ENABLED = True            # daily report: separate Index / Commodity section
+
+# W/M neckline reversal: 15-min, index + commodity only (stocks OFF), BB 1.2
+BB2_WM_STD = 1.2
+BB2_WM_TF = (15,)
+BB2_WM_STOCKS_15 = False
+# 1-hour middle-line reversal (all instruments, BB 1.2)
+BB2_MID_ENABLED = True
+BB2_MID_TF = (60,)
+BB2_MID_STD = 1.2
+BB2_MID_NEAR_PCT = 2.0                # P2 high / low must come within this % of the band
+BB2_MID_LOOKBACK = 30                 # P1 (outside close) at most this many 1-hour candles back
+BB2_MID_MIN_BARS = 3                  # candles from the last outside close to P2
+BB2_MID_MIN_DEPTH_ATR = 1.0           # pull-back between P1 and P2 at least this many ATR(14)
