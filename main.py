@@ -5198,7 +5198,8 @@ def _dbb_ic_rows(now_ist, use_today, period, k):
                 checked += 1
                 res = _dbb_at(pr, len(h) - 1, 0, True)
                 if res:
-                    (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym))
+                    (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym, squeeze_n=_sq_run(pr["up"], pr["lo"], len(h) - 1),
+                                                                                  dwm=_bb_dm_rsi(sym, wl.get(sym))))
             except Exception as e:
                 print(f"Daily BB (index/commodity) {sym} failed: {e}", flush=True)
         if failed:
@@ -5265,7 +5266,7 @@ def run_daily_bb_report(now_ist):
                     continue
                 res = _dbb_at(pr, len(h) - 1, rsi_min, lower_on)
                 if res:
-                    (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym))
+                    (ups if res["direction"] == "BULLISH" else lows).append(dict(res, symbol=sym, squeeze_n=_sq_run(pr["up"], pr["lo"], len(h) - 1)))
             except Exception as e:
                 print(f"Daily BB: {sym} failed: {e}", flush=True)
         try:   # 2026-12-19: this list drives the live stock BB alert (15-min + 1-hour): only listed stocks, list direction only
@@ -5286,25 +5287,29 @@ def run_daily_bb_report(now_ist):
         def _lines(rows, icon, word):
             for i, r in enumerate(sorted(rows, key=lambda r: -r["rsi"] if icon == "\U0001F7E2" else r["rsi"]), 1):
                 sec = _sector_label(r["symbol"]) or "Other"
-                body.append(f"{i}. <b>{_html.escape(r['symbol'])}</b> ({_html.escape(sec)}) {'F&amp;O' if r['symbol'] in _fo_names else 'Cash'} "
+                body.append(f"{i}. " + f"<b>{_html.escape(r['symbol'])}</b> ({_html.escape(sec)}) {'F&amp;O' if r['symbol'] in _fo_names else 'Cash'} "
                             f"<a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
                             f"    {r['close']:g} ({r['chg']:+.2f}%) \u00b7 {word} band {r['band']:.2f} ({r['away']:+.1f}%) "
                             f"\u00b7 RSI {r['rsi']:.1f}" + (f" \u00b7 Vol {r['vol']:.1f}x" if r.get("vol") else "")
                             + (f" \u00b7 candle {r['out_pct']:.0f}% bahire" if r.get("out_pct") is not None else "")
                             + (f" \u00b7 {r['days_out']} din dhore baire" if r.get("days_out", 1) > 1 else " \u00b7 prothom din")
-                            + (lambda _m: f" \u00b7 Monthly RSI {_m['monthly']:.1f} (info)" if _m and _m.get("monthly") is not None else "")(_bb_dm_rsi(r["symbol"], watchlist.get(r["symbol"]))))
+                            + (lambda _t: f"\n    {_t} (info)" if _t else "")(_dwm_text(_bb_dm_rsi(r["symbol"], watchlist.get(r["symbol"]))))
+                            + (f"\n    \U0001F525 <b>Squeeze break</b>: {r['squeeze_n']} din squeeze chhilo" if r.get("squeeze_n") else ""))
 
+        _iu, _il, _ic = ([], [], 0)
+        if getattr(config, "DAILY_BB_IC_ENABLED", True):
+            _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
         _lines(ups, "\U0001F7E2", "upper")
         if lows:
             body.append("")
             body.append(f"\U0001F534 <b>LOWER BAND CLOSE</b> ({len(lows)})")
             _lines(lows, "\U0001F534", "lower")
         if not ups and not lows:
-            if not getattr(config, "DAILY_BB_NOTIFY_WHEN_EMPTY", True):
+            if not getattr(config, "DAILY_BB_NOTIFY_WHEN_EMPTY", True) and not _iu and not _il:
+                print("Daily BB report: no stock / index / commodity closed outside the band - nothing sent.", flush=True)
                 return True
             body.append(f"{day_txt} e kono F&amp;O stock upper band er upore close kore ni (RSI &gt; {rsi_min:g}).")
         if getattr(config, "DAILY_BB_IC_ENABLED", True):     # 2026-12-19: separate section for index + commodity
-            _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
             body.append("")
             body.append(f"\U0001F4C8 <b>INDEX / COMMODITY \u2014 daily BB({k:g}) band er baire close</b> ({_ic} ta check)")
             if not _iu and not _il:
@@ -5312,9 +5317,11 @@ def run_daily_bb_report(now_ist):
             for _rows, _ic_, _w in ((_iu, "\U0001F7E2", "upper"), (_il, "\U0001F534", "lower")):
                 for r in sorted(_rows, key=lambda r: r["symbol"]):
                     _kind = "Index" if r["symbol"] in config.INDICES else "Commodity"
-                    body.append(f"{_ic_} <b>{_html.escape(r['symbol'])}</b> [{_kind}] <a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
+                    body.append(f"{_ic_} " + f"<b>{_html.escape(r['symbol'])}</b> [{_kind}] <a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
                                 f"    {r['close']:g} ({r['chg']:+.2f}%) \u00b7 {_w} band {r['band']:.2f} ({r['away']:+.1f}%) \u00b7 RSI {r['rsi']:.1f}"
-                                + (f" \u00b7 {r['days_out']} din dhore baire" if r.get("days_out", 1) > 1 else " \u00b7 prothom din"))
+                                + (f" \u00b7 {r['days_out']} din dhore baire" if r.get("days_out", 1) > 1 else " \u00b7 prothom din")
+                                + (lambda _t: f"\n    {_t} (info)" if _t else "")(_dwm_text(r.get("dwm")))
+                                + (f"\n    \U0001F525 <b>Squeeze break</b>: {r['squeeze_n']} din squeeze chhilo" if r.get("squeeze_n") else ""))
             if use_today:
                 body.append("<i>(commodity er daily candle shokaler report e ase)</i>")
         _post_html_chunks(head, body, "daily_bb")
@@ -5792,6 +5799,43 @@ def _macd15_allowed(symbol):
     if symbol in config.COMMODITIES:
         return bool(getattr(config, "MACD15_ALERT_COMMODITIES", False))
     return bool(getattr(config, "MACD15_ALERT_ENABLED", True))
+
+
+def _sq_run(up, lo, i, look=None, pct=None, minc=None, gap=None):
+    """Squeeze run length before candle i (BB width method, see _bb_squeeze_info) from plain band lists; None if no squeeze break. Never raises."""
+    try:
+        look = int(look or getattr(config, "SQUEEZE_LOOKBACK", 100)); pct = float(pct or getattr(config, "SQUEEZE_PCT", 25))
+        minc = int(minc or getattr(config, "SQUEEZE_MIN_CANDLES", 8)); gap = int(gap if gap is not None else getattr(config, "SQUEEZE_MAX_GAP", 2))
+        w = [((u - l_) / ((u + l_) / 2.0)) if (u == u and l_ == l_ and (u + l_)) else float("nan") for u, l_ in zip(up, lo)]
+        def sq(j):
+            seg = [x for x in w[max(0, j - look + 1):j + 1] if x == x]
+            if len(seg) < 30 or w[j] != w[j]:
+                return False
+            return w[j] <= float(pd.Series(seg).quantile(pct / 100.0))
+        j0 = next((j for j in range(i - 1, max(i - gap - 1, 0), -1) if sq(j)), None)
+        if j0 is None:
+            return None
+        n, j = 0, j0
+        while j >= 0 and sq(j):
+            n += 1; j -= 1
+        return n if n >= minc else None
+    except Exception:
+        return None
+
+
+def _rsi_dot(v):
+    return "\U0001F7E2" if v >= 60 else ("\U0001F534" if v <= 40 else "\u26AA")
+
+
+def _dwm_text(dm):
+    """'RSI D 72.3 🟢 · W 68.1 🟢 · M 61.0 🟢' (information only); missing values show n/a. '' when nothing is known."""
+    if not dm:
+        return ""
+    parts = []
+    for lab, key in (("D", "daily"), ("W", "weekly"), ("M", "monthly")):
+        v = dm.get(key)
+        parts.append(f"{lab} {v:.1f} {_rsi_dot(v)}" if v is not None else f"{lab} n/a")
+    return "RSI " + " \u00b7 ".join(parts)
 
 
 def _bb_squeeze_info(d, i):
@@ -7809,8 +7853,7 @@ def send_bb_summary(hits, now_ist, kind):
                 body.append(f"{mk((h['close'] > h['st_line']) == bull)} Supertrend {h['st_line']:.2f} (info)")
             _dm = _bb_dm_rsi(h["symbol"], h.get("instrument_key"))
             if _dm:
-                body.append("\U0001F4CA " + " \u00b7 ".join(x for x in ((f"Daily RSI {_dm['daily']:.1f}" if _dm.get("daily") is not None else ""),
-                                                                      (f"Monthly RSI {_dm['monthly']:.1f}" if _dm.get("monthly") is not None else "")) if x) + " (info)")
+                body.append("\U0001F4CA " + _dwm_text(_dm) + " (info)")
             if h.get("month_pct") is not None:
                 body.append(f"\U0001F4C5 1 mash: {h['month_pct']:+.1f}% ({h.get('month_days')} din)")
             _opt = ""
@@ -7876,10 +7919,7 @@ def send_bb_summary(hits, now_ist, kind):
                         _tb.append(f"O {_o2:g} H {_h2:g} L {_l2b:g} C {_c2b:g}")
                     _p4 = []
                     if _dm:
-                        if _dm.get("daily") is not None:
-                            _p4.append(f"Daily RSI {_dm['daily']:.1f}")
-                        if _dm.get("monthly") is not None:
-                            _p4.append(f"Monthly {_dm['monthly']:.1f}")
+                        _p4.append(_dwm_text(_dm))
                     if h.get("month_pct") is not None:
                         _p4.append(f"1 mash {h['month_pct']:+.1f}%")
                     if _p4:
@@ -8233,15 +8273,24 @@ def _bb_dm_rsi(symbol, instrument_key):
     try:
         hist = fetch_daily_history(instrument_key, days_back=getattr(config, "MONTHLY_RSI_HISTORY_LOOKBACK_DAYS", 1800), include_today=True)
         if hist:
-            out = {"daily": None, "monthly": None}
+            out = {"daily": None, "weekly": None, "monthly": None}
             closes = [float(x["close"]) for x in hist]
             if len(closes) > 15:
                 v = _rsi_series(closes).iloc[-1]
                 out["daily"] = None if pd.isna(v) else float(v)
+            try:     # 2026-12-19: weekly RSI(14) from the same daily history (week = Mon-Fri, last close of the week)
+                _wd = pd.DataFrame(hist)
+                _wd["date"] = pd.to_datetime(_wd["date"])
+                _wk = _wd.sort_values("date").set_index("date")["close"].astype(float).resample("W-FRI").last().dropna()
+                if len(_wk) > 20:
+                    _wv = _rsi_series(_wk.tolist()).iloc[-1]
+                    out["weekly"] = None if pd.isna(_wv) else float(_wv)
+            except Exception:
+                pass
             mi = get_monthly_rsi_info(hist)
             if mi:
                 out["monthly"] = float(mi["rsi"])
-            if out["daily"] is None and out["monthly"] is None:
+            if out["daily"] is None and out["monthly"] is None and out["weekly"] is None:
                 out = None
     except Exception as e:
         print(f"daily/monthly RSI failed for {symbol}: {e}", flush=True)

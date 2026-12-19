@@ -1717,3 +1717,7 @@ SQUEEZE_LOOKBACK = 100        # width is compared with the last N candles
 SQUEEZE_PCT = 25              # squeeze = width within the lowest 25 % of those candles
 SQUEEZE_MIN_CANDLES = 8       # at least this many squeeze candles in a row
 SQUEEZE_MAX_GAP = 2           # the squeeze must have ended at most this many candles before the break candle
+
+DAILY_BB_HISTORY_DAYS = 230   # daily squeeze needs ~100 trading days of band width + 20 for the BB itself
+
+DAILY_BB_NOTIFY_WHEN_EMPTY = False   # 2026-12-19: daily summary comes ONLY when something closed outside the daily band (BB break)
