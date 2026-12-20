@@ -7362,6 +7362,11 @@ def _bb_scan_symbol_core(symbol, df15, now_ist, saved_state, fno_underlyings, bb
                     base["vwap_cross"] = _vx
                     base["tf"] = f"{_bb_tf_min()}-min"
                     base["vol_ratio_prev"] = _qc.get("vol_ratio")
+                if outside and qualifies and not active and getattr(config, "BB_SQUEEZE_ONLY", False):
+                    # 2026-12-21: EVERY BB break alert (stock / index / commodity, 5 / 15 / 60-min) needs a SQUEEZE BREAK
+                    if not _bb_squeeze_info(d, int(r.name)):
+                        qualifies = False
+                        print(f"BBSKIP {symbol} {ct[11:16]} {direction}: {_bb_tf_min()}-min candle band er baire kintu squeeze break na (agey squeeze chhilo na)", flush=True)
                 if outside and qualifies and rsi_ok and st_ok and pv_ok and not active:
                     if state.already_alerted(saved_state, f"{symbol}::BB_BREAK{_sfx}", direction, ct):
                         continue

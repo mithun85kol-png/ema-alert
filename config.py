@@ -1726,3 +1726,8 @@ DAILY_BB_MIN_AVG_TURNOVER_CR = 50     # 2026-12-20: liquidity 100 cr -> 50 cr (a
 
 # 2026-12-20: ALL reversal alerts OFF for now (1-hour middle-line + 15-min W/M + old reversal). To switch them on again set BB2_REVERSAL_ENABLED = True.
 BB2_REVERSAL_ENABLED = False
+
+# 2026-12-21: STOCK alert only on a 1-HOUR SQUEEZE BREAK. No daily-list filter any more (the daily BB summary stays as information),
+# no 15-min stock alert. Index / commodity / Gold-Silver 5-min unchanged.
+STOCK_BB_DAILY_FILTER = False
+BB_SQUEEZE_ONLY = True   # every BB break alert (stock/index/commodity, 5/15/60-min) only on a squeeze break
