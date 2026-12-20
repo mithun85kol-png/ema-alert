@@ -1721,3 +1721,8 @@ SQUEEZE_MAX_GAP = 2           # the squeeze must have ended at most this many ca
 DAILY_BB_HISTORY_DAYS = 230   # daily squeeze needs ~100 trading days of band width + 20 for the BB itself
 
 DAILY_BB_NOTIFY_WHEN_EMPTY = False   # 2026-12-19: daily summary comes ONLY when something closed outside the daily band (BB break)
+
+DAILY_BB_MIN_AVG_TURNOVER_CR = 50     # 2026-12-20: liquidity 100 cr -> 50 cr (avg 20-day traded value per day)
+
+# 2026-12-20: ALL reversal alerts OFF for now (1-hour middle-line + 15-min W/M + old reversal). To switch them on again set BB2_REVERSAL_ENABLED = True.
+BB2_REVERSAL_ENABLED = False

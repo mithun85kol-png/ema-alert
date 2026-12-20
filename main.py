@@ -5838,6 +5838,33 @@ def _dwm_text(dm):
     return "RSI " + " \u00b7 ".join(parts)
 
 
+def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, *args, **kwargs):
+    """Wrapper (2026-12-19): runs the scan, then every NEW hit of this symbol that has no squeeze data yet (reversal, re-entry, ORB ...)
+    gets h["squeeze_info"] = {"n": candles} when the bands were squeezed right before its candle (information line in the alert).
+    The standalone BB break already carries h["squeeze"] (bold SQUEEZE BREAK line)."""
+    before = {kk: len(v) for kk, v in bb_hits.items()}
+    ret = _bb_scan_symbol_core(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, *args, **kwargs)
+    try:
+        if getattr(config, "SQUEEZE_ENABLED", True):
+            new = [h for kk, v in bb_hits.items() for h in v[before.get(kk, 0):] if "squeeze" not in h and "squeeze_info" not in h]
+            if new:
+                d = _bb_eval(df15)
+                if d is not None:
+                    _nv = lambda x: (lambda t: t.tz_localize(None) if t.tzinfo is not None else t)(pd.Timestamp(x))
+                    ts = [_nv(x) for x in d["timestamp"]]
+                    for h in new:
+                        idx = len(d) - 1
+                        try:
+                            ct = _nv(h.get("candle_time"))
+                            idx = max((j for j, t in enumerate(ts) if t <= ct), default=idx)
+                        except Exception:
+                            pass
+                        h["squeeze_info"] = _bb_squeeze_info(d, idx)
+    except Exception as e:
+        print(f"squeeze info failed for {symbol}: {e}", flush=True)
+    return ret
+
+
 def _bb_squeeze_info(d, i):
     """SQUEEZE BREAK tag (2026-12-19), BB width method: width = (upper - lower) / middle. A candle is in a squeeze when its width is within the
     lowest SQUEEZE_PCT % of the last SQUEEZE_LOOKBACK candles. The break candle i gets the tag when the candles right before it
@@ -7124,7 +7151,7 @@ def _bb2_mid_scan(symbol, df15, d, now_ist, saved_state, bb_hits, instrument_key
         print(f"BB2 middle-line scan failed for {symbol}: {e}", flush=True)
 
 
-def _bb_scan_symbol(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, instrument_key=None, levels=None, df5=None, do_5m=True):
+def _bb_scan_symbol_core(symbol, df15, now_ist, saved_state, fno_underlyings, bb_hits, instrument_key=None, levels=None, df5=None, do_5m=True):
     """BREAK: candle CLOSES above the upper Bollinger band with RSI >= 70 and Supertrend support (uptrend, close above
     the line), or below the lower band with RSI <= 30 and Supertrend resistance (BEARISH). RE-ENTRY: later, when the
     same stock's candle closes back INSIDE the band after a BREAK alert today. Last 2 closed candles are checked (catch-up).
@@ -7731,6 +7758,8 @@ def send_bb_summary(hits, now_ist, kind):
                    + f"\nRSI {h['rsi']:.1f} \u00b7 {h['close']:g}{mv} \u00b7 \U0001F4CABB\u2705 \u00b7 \u23F1{h.get('tf', f'{_bb_tf_min()}-min')}")
             if h.get("squeeze"):      # 2026-12-19: bold tag at the very top of the message
                 top = (f"\U0001F525 <b>SQUEEZE BREAK</b> \u2014 {h['squeeze']['n']} candle squeeze er por " + ("BUY \U0001F4C8" if bull else "SELL \U0001F4C9") + "\n" + top)
+            elif h.get("squeeze_info"):      # other alerts (reversal, re-entry, ORB ...): information only
+                top += f"\n\U0001F525 Squeeze: {h['squeeze_info']['n']} candle squeeze er por (info)"
             if h.get("mode") == "reversal" and h.get("mid_line") is not None:
                 top += (f"\n\U0001F4D0 <b>BB({float(h.get('bb_std', 1.2)):g}) MIDDLE-LINE REVERSAL {h['pattern']} \u2192 " + ("BUY" if bull else "SELL")
                         + f"</b> middle line {h['mid_line']:.2f} er " + ("upore" if bull else "niche") + " close" + (" \U0001F4AA <b>STRONG</b> (neckline o bhenge)" if h.get("mid_strong") else ""))
