@@ -773,7 +773,8 @@
   ],
   "MARUTI::BB_BREAK:BULLISH": [
     "2026-11-23 09:15:00+05:30",
-    "2026-12-01 09:30:00+05:30"
+    "2026-12-01 09:30:00+05:30",
+    "2026-12-21 09:30:00+05:30"
   ],
   "DRREDDY::N500:BULLISH": [
     "2026-08-11 10:30:00+05:30",
@@ -793,7 +794,8 @@
   ],
   "TITAN::BB_REENTRY:BEARISH": [
     "2026-12-03 11:15:00+05:30",
-    "2026-12-03 12:00:00+05:30"
+    "2026-12-03 12:00:00+05:30",
+    "2026-12-21 09:30:00+05:30"
   ],
   "FINCABLES::TRENDLINE::BULLISH:BULLISH": [
     "2026-08-24 12:45:00+05:30",
@@ -1991,7 +1993,8 @@
   "PAGEIND::BB_BREAK:BEARISH": [
     "2026-11-23 09:30:00+05:30",
     "2026-12-04 11:30:00+05:30",
-    "2026-12-07 10:15:00+05:30"
+    "2026-12-07 10:15:00+05:30",
+    "2026-12-21 09:15:00+05:30"
   ],
   "360ONE::BB_BREAK:BEARISH": [
     "2026-11-23 15:00:00+05:30"
@@ -5233,7 +5236,8 @@
   "SHREECEM::BB_BREAK:BEARISH": [
     "2026-12-02 10:00:00+05:30",
     "2026-12-02 10:45:00+05:30",
-    "2026-12-03 09:45:00+05:30"
+    "2026-12-03 09:45:00+05:30",
+    "2026-12-21 09:15:00+05:30"
   ],
   "HINDUNILVR::BB_BREAK:BULLISH": [
     "2026-11-23 09:15:00+05:30",
@@ -19131,6 +19135,120 @@
         "vol": 1.37,
         "sector": "Construction"
       }
+    ],
+    "2026-12-21": [
+      {
+        "symbol": "SHREECEM",
+        "direction": "BEARISH",
+        "time": "2026-12-21 09:15:00+05:30",
+        "price": 23040.0,
+        "key": "NSE_EQ|INE070A01015",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.44,
+        "sector": "Construction Materials"
+      },
+      {
+        "symbol": "PAGEIND",
+        "direction": "BEARISH",
+        "time": "2026-12-21 09:15:00+05:30",
+        "price": 30240.0,
+        "key": "NSE_EQ|INE761H01022",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.51,
+        "sector": "Textiles"
+      },
+      {
+        "symbol": "TITAN",
+        "direction": "BEARISH",
+        "time": "2026-12-21 09:15:00+05:30",
+        "price": 4637.8,
+        "key": "NSE_EQ|INE280A01028",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.22,
+        "sector": "Consumer Durables"
+      },
+      {
+        "symbol": "MARUTI",
+        "direction": "BULLISH",
+        "time": "2026-12-21 09:30:00+05:30",
+        "price": 13583.0,
+        "key": "NSE_EQ|INE585B01010",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.38,
+        "sector": "Automobile and Auto Components"
+      },
+      {
+        "symbol": "INFY",
+        "direction": "BULLISH",
+        "time": "2026-12-21 09:30:00+05:30",
+        "price": 1118.9,
+        "key": "NSE_EQ|INE009A01021",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.66,
+        "sector": "Information Technology"
+      },
+      {
+        "symbol": "LT",
+        "direction": "BEARISH",
+        "time": "2026-12-21 10:00:00+05:30",
+        "price": 4308.1,
+        "key": "NSE_EQ|INE018A01030",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.48,
+        "sector": "Construction"
+      },
+      {
+        "symbol": "SOLARINDS",
+        "direction": "BULLISH",
+        "time": "2026-12-21 09:15:00+05:30",
+        "price": 20370.0,
+        "key": "NSE_EQ|INE343H01029",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 6.14,
+        "sector": "Chemicals"
+      },
+      {
+        "symbol": "TCS",
+        "direction": "BULLISH",
+        "time": "2026-12-21 10:45:00+05:30",
+        "price": 2535.0,
+        "key": "NSE_EQ|INE467B01029",
+        "score": "",
+        "type": "BB",
+        "fno": true,
+        "day": null,
+        "nifty": null,
+        "vol": 0.69,
+        "sector": "Information Technology"
+      }
     ]
   },
   "CREDITACC::ORB15_MOVE:BULLISH": [
@@ -19964,7 +20082,8 @@
   ],
   "TITAN::BB_BREAK:BEARISH": [
     "2026-12-03 10:15:00+05:30",
-    "2026-12-03 11:45:00+05:30"
+    "2026-12-03 11:45:00+05:30",
+    "2026-12-21 09:15:00+05:30"
   ],
   "RITES::N500:BULLISH": [
     "2026-08-13 14:15:00+05:30",
@@ -22299,7 +22418,8 @@
   "INFY::BB_BREAK:BULLISH": [
     "2026-11-23 09:30:00+05:30",
     "2026-11-30 09:25:00+05:30",
-    "2026-11-30 14:00:00+05:30"
+    "2026-11-30 14:00:00+05:30",
+    "2026-12-21 09:30:00+05:30"
   ],
   "MAZDOCK::BB_REENTRY:BULLISH": [
     "2026-11-27 11:15:00+05:30",
@@ -22786,7 +22906,8 @@
   "TCS::BB_BREAK:BULLISH": [
     "2026-11-23 09:15:00+05:30",
     "2026-11-30 14:15:00+05:30",
-    "2026-12-01 15:15:00+05:30"
+    "2026-12-01 15:15:00+05:30",
+    "2026-12-21 10:45:00+05:30"
   ],
   "ADANIENT::TRENDLINE::BEARISH:BEARISH": [
     "2026-08-21 09:45:00+05:30",
@@ -24017,7 +24138,8 @@
     "2026-08-25 12:30:00+05:30"
   ],
   "MARUTI::BB_REENTRY:BULLISH": [
-    "2026-12-01 10:15:00+05:30"
+    "2026-12-01 10:15:00+05:30",
+    "2026-12-21 10:00:00+05:30"
   ],
   "PFOCUS::SWEEP::BEARISH:BEARISH": [
     "2026-09-07 09:15:00+05:30"
@@ -25954,7 +26076,8 @@
     "2026-11-26",
     "2026-11-27",
     "2026-12-17",
-    "2026-12-18"
+    "2026-12-18",
+    "2026-12-21"
   ],
   "NATIONALUM:BEARISH": [
     "2026-09-30 11:00:00+05:30",
@@ -26880,7 +27003,8 @@
   "LT::BB_BREAK:BEARISH": [
     "2026-11-23 15:00:00+05:30",
     "2026-12-02 10:45:00+05:30",
-    "2026-12-02 11:45:00+05:30"
+    "2026-12-02 11:45:00+05:30",
+    "2026-12-21 10:00:00+05:30"
   ],
   "OBEROIRLTY::BB_BREAK:BULLISH": [
     "2026-11-30 15:15:00+05:30"
@@ -28233,7 +28357,8 @@
     "2026-12-15",
     "2026-12-16",
     "2026-12-17",
-    "2026-12-18"
+    "2026-12-18",
+    "2026-12-21"
   ],
   "BANKINDIA:BEARISH": [
     "2026-08-14 15:00:00+05:30",
@@ -28934,5 +29059,446 @@
   "SILVERM::BB2WM:BULLISH": [
     "2026-12-18 20:45:00+05:30",
     "2026-12-18 21:45:00+05:30"
+  ],
+  "DL::COFORGE:UP": [
+    "2026-12-18"
+  ],
+  "DL::NAVINFLUOR:UP": [
+    "2026-12-18"
+  ],
+  "DL::BIOCON:UP": [
+    "2026-12-18"
+  ],
+  "DL::ALKEM:UP": [
+    "2026-12-18"
+  ],
+  "DL::BANKBARODA:UP": [
+    "2026-12-18"
+  ],
+  "DL::TATACONSUM:UP": [
+    "2026-12-18"
+  ],
+  "DL::YESBANK:UP": [
+    "2026-12-18"
+  ],
+  "DL::COROMANDEL:UP": [
+    "2026-12-18"
+  ],
+  "DL::MAXHEALTH:UP": [
+    "2026-12-18"
+  ],
+  "DL::LUPIN:UP": [
+    "2026-12-18"
+  ],
+  "DL::ATHERENERG:UP": [
+    "2026-12-18"
+  ],
+  "DL::ANANDRATHI:UP": [
+    "2026-12-18"
+  ],
+  "DL::NYKAA:UP": [
+    "2026-12-18"
+  ],
+  "DL::APOLLOHOSP:UP": [
+    "2026-12-18"
+  ],
+  "DL::MARICO:UP": [
+    "2026-12-18"
+  ],
+  "DL::DATAPATTNS:UP": [
+    "2026-12-18"
+  ],
+  "DL::LICI:UP": [
+    "2026-12-18"
+  ],
+  "DL::EICHERMOT:UP": [
+    "2026-12-18"
+  ],
+  "DL::ZYDUSLIFE:UP": [
+    "2026-12-18"
+  ],
+  "DL::MANKIND:UP": [
+    "2026-12-18"
+  ],
+  "DL::CIPLA:UP": [
+    "2026-12-18"
+  ],
+  "DL::JUBLFOOD:UP": [
+    "2026-12-18"
+  ],
+  "DL::KFINTECH:UP": [
+    "2026-12-18"
+  ],
+  "DL::APARINDS:UP": [
+    "2026-12-18"
+  ],
+  "DL::INDUSINDBK:UP": [
+    "2026-12-18"
+  ],
+  "DL::BSE:UP": [
+    "2026-12-18"
+  ],
+  "DL::SUNPHARMA:UP": [
+    "2026-12-18"
+  ],
+  "DL::MOTILALOFS:UP": [
+    "2026-12-18"
+  ],
+  "DL::KPITTECH:UP": [
+    "2026-12-18"
+  ],
+  "DL::FORTIS:UP": [
+    "2026-12-18"
+  ],
+  "DL::TORNTPHARM:UP": [
+    "2026-12-18"
+  ],
+  "DL::SWIGGY:UP": [
+    "2026-12-18"
+  ],
+  "DL::RBLBANK:UP": [
+    "2026-12-18"
+  ],
+  "DL::PERSISTENT:UP": [
+    "2026-12-18"
+  ],
+  "DL::BOSCHLTD:UP": [
+    "2026-12-18"
+  ],
+  "DL::ETERNAL:UP": [
+    "2026-12-18"
+  ],
+  "DL::AUROPHARMA:UP": [
+    "2026-12-18"
+  ],
+  "DL::DELHIVERY:UP": [
+    "2026-12-18"
+  ],
+  "DL::KALYANKJIL:UP": [
+    "2026-12-18"
+  ],
+  "DL::LT:UP": [
+    "2026-12-18"
+  ],
+  "DL::BHEL:UP": [
+    "2026-12-18"
+  ],
+  "DL::GLENMARK:UP": [
+    "2026-12-18"
+  ],
+  "DL::SYRMA:UP": [
+    "2026-12-18"
+  ],
+  "DL::PARADEEP:UP": [
+    "2026-12-18"
+  ],
+  "DL::BBOX:UP": [
+    "2026-12-18"
+  ],
+  "DL::ASTERDM:UP": [
+    "2026-12-18"
+  ],
+  "DL::SAILIFE:UP": [
+    "2026-12-18"
+  ],
+  "DL::GRAPHITE:UP": [
+    "2026-12-18"
+  ],
+  "DL::AVANTIFEED:UP": [
+    "2026-12-18"
+  ],
+  "DL::INOXINDIA:UP": [
+    "2026-12-18"
+  ],
+  "DL::AETHER:UP": [
+    "2026-12-18"
+  ],
+  "DL::CGCL:UP": [
+    "2026-12-18"
+  ],
+  "DL::MRF:UP": [
+    "2026-12-18"
+  ],
+  "DL::PFOCUS:UP": [
+    "2026-12-18"
+  ],
+  "DL::GRANULES:UP": [
+    "2026-12-18"
+  ],
+  "DL::MEDANTA:UP": [
+    "2026-12-18"
+  ],
+  "DL::NETWEB:UP": [
+    "2026-12-18"
+  ],
+  "DL::IPCALAB:UP": [
+    "2026-12-18"
+  ],
+  "DL::SWANCORP:UP": [
+    "2026-12-18"
+  ],
+  "DL::BLS:UP": [
+    "2026-12-18"
+  ],
+  "DL::CMPDI:UP": [
+    "2026-12-18"
+  ],
+  "DL::RKFORGE:UP": [
+    "2026-12-18"
+  ],
+  "DL::AEGISLOG:UP": [
+    "2026-12-18"
+  ],
+  "DL::ENDURANCE:UP": [
+    "2026-12-18"
+  ],
+  "DL::SHRIPISTON:UP": [
+    "2026-12-18"
+  ],
+  "DL::URBANCO:UP": [
+    "2026-12-18"
+  ],
+  "DL::RUBICON:UP": [
+    "2026-12-18"
+  ],
+  "DL::NATCOPHARM:UP": [
+    "2026-12-18"
+  ],
+  "DL::KPRMILL:UP": [
+    "2026-12-18"
+  ],
+  "DL::PPLPHARMA:UP": [
+    "2026-12-18"
+  ],
+  "DL::POONAWALLA:UP": [
+    "2026-12-18"
+  ],
+  "DL::NEULANDLAB:UP": [
+    "2026-12-18"
+  ],
+  "DL::MINDACORP:UP": [
+    "2026-12-18"
+  ],
+  "DL::ACE:UP": [
+    "2026-12-18"
+  ],
+  "DL::CRAFTSMAN:UP": [
+    "2026-12-18"
+  ],
+  "DL::HONASA:UP": [
+    "2026-12-18"
+  ],
+  "DL::GROWW:UP": [
+    "2026-12-18"
+  ],
+  "DL::MANAPPURAM:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::SHREECEM:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::GODREJCP:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::INFY:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PATANJALI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PRESTIGE:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::SAGILITY:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::OBEROIRLTY:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ICICILIFE:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::WIPRO:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::WAAREEENER:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::TIINDIA:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ADANIPORTS:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::MUTHOOTFIN:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::IDEA:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PHOENIXLTD:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::INOXWIND:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ONGC:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::COCHINSHIP:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ASIANPAINT:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::IRFC:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::INDUSTOWER:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::RELIANCE:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::AMBUJACEM:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::GODFRYPHLP:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::AMBER:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PIIND:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::JIOFIN:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PAGEIND:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::HYUNDAI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::BHARTIARTL:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::RADICO:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PNBHOUSING:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::PREMIERENE:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::MAHABANK:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::FEDERALBNK:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::KEI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::GMRAIRPORT:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::LTM:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::HAVELLS:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::POLYCAB:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ASHOKLEY:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::UPL:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::SUZLON:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::IDFCFIRSTB:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ADANIENT:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ICICIGI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::DABUR:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::LALPATHLAB:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::VEDPOWER:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ZEEL:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::HINDCOPPER:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::RRKABEL:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::ITI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::TATATECH:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::FINCABLES:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::VAML:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::TEJASNET:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::BSOFT:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::HBLENGINE:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::TITAGARH:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::SCI:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::IREDA:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::INTELLECT:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::AFCONS:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::CREDITACC:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::MRPL:DOWN": [
+    "2026-12-18"
+  ],
+  "DL::STLTECH:DOWN": [
+    "2026-12-18"
+  ],
+  "DLIST_META:ASOF": [
+    "2026-12-18"
+  ],
+  "SOLARINDS::BB_BREAK60:BULLISH": [
+    "2026-12-21 09:15:00+05:30"
   ]
 }
