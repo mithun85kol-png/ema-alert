@@ -1272,7 +1272,7 @@ BB_FIRST2_5MIN_ENABLED = False   # OFF 2026-11-23: alert only on the 15-min cand
 DAILY_BB_ENABLED = True
 DAILY_BB_RUN_AFTER = "09:00"
 DAILY_BB_RSI_MIN = 0    # 2026-11-24: RSI is information only (set 65 to make it a must again)
-DAILY_BB_STD = 1.2   # 2026-12-19: ALL Bollinger bands 1.2 (daily list too)
+DAILY_BB_STD = 2.0
 DAILY_BB_HISTORY_DAYS = 180
 DAILY_BB_UNIVERSE = "fo"            # "fo" or "fo+n500"
 DAILY_BB_INCLUDE_LOWER = False      # True = also list closes below the lower band with RSI < 35
@@ -1630,7 +1630,7 @@ BB2_MACD_CROSS_MUST = False         # BB reversal (index/commodity/stock): False
 # 2026-12-17: DAILY BOLLINGER summary at 09:10 - every liquid stock (F&O + Nifty 500 cash) whose last completed DAILY candle CLOSED outside the band (20, 2.0).
 # RSI / volume / wick are information only. Chart link (Groww) on every line. Needs a daily_bb run at ~09:10 (cron-job.org -> scan mode daily_bb) or a full run after 09:10.
 DAILY_BB_SIMPLE = True
-DAILY_BB_STD = 1.2   # 2026-12-19: ALL Bollinger bands 1.2 (daily list too)
+DAILY_BB_STD = 2.0
 DAILY_BB_UNIVERSE = "fo+n500"
 DAILY_BB_INCLUDE_LOWER = True        # both lists: close above the upper band, close below the lower band
 DAILY_BB_RSI_MIN = 0
@@ -1694,7 +1694,7 @@ BB_RULES["stock_60"] = dict(_BB_RULE_FINAL)
 BB_RULES["comm_idx_15"] = dict(_BB_RULE_FINAL)
 BB_RULES["comm_idx_60"] = dict(_BB_RULE_FINAL)
 BB_STD = 1.2
-DAILY_BB_STD = 1.2   # 2026-12-19: ALL Bollinger bands 1.2 (daily list too)
+DAILY_BB_STD = 2.0
 DAILY_BB_IC_ENABLED = True            # daily report: separate Index / Commodity section
 
 # W/M neckline reversal: 15-min, index + commodity only (stocks OFF), BB 1.2
@@ -1739,3 +1739,5 @@ BB_CONSOL_MIN_CANDLES = 3   # smallest box that counts as consolidation (was 12 
 
 BB_CONSOL_NEAR_MID_MUST = True   # consolidation box must sit near the BB middle line (small stop loss)
 BB_CONSOL_MID_ATR = 1.0          # max distance of the box centre from the middle line, in ATR
+
+DAILY_FIRST_DAY_ONLY = True    # daily summary: squeeze break AND the FIRST day outside the band (both must)

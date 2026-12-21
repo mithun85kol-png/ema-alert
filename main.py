@@ -5276,9 +5276,9 @@ def run_daily_bb_report(now_ist):
             print(f"Daily list save failed: {e}", flush=True)
         _n_raw = len(ups) + len(lows)
         if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):   # 2026-12-21: only SQUEEZE BREAK + FIRST day outside the band
-            _ok = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+            _ok = lambda r: bool(r.get("squeeze_n")) and (not getattr(config, "DAILY_FIRST_DAY_ONLY", False) or int(r.get("days_out", 1) or 1) <= 1)
             ups, lows = [r for r in ups if _ok(r)], [r for r in lows if _ok(r)]
-            print(f"Daily BB: squeeze-break + prothom din filter: {_n_raw} -> {len(ups) + len(lows)}", flush=True)
+            print(f"Daily BB: squeeze-break must filter: {_n_raw} -> {len(ups) + len(lows)}", flush=True)
         day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
         when = "AJKER (day-end)" if use_today else "AGER DIN"
         if getattr(config, "DAILY_BB_SIMPLE", False):
@@ -5305,7 +5305,7 @@ def run_daily_bb_report(now_ist):
         if getattr(config, "DAILY_BB_IC_ENABLED", True):
             _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
             if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):
-                _ok2 = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+                _ok2 = lambda r: bool(r.get("squeeze_n")) and (not getattr(config, "DAILY_FIRST_DAY_ONLY", False) or int(r.get("days_out", 1) or 1) <= 1)
                 _iu, _il = [r for r in _iu if _ok2(r)], [r for r in _il if _ok2(r)]
         _lines(ups, "\U0001F7E2", "upper")
         if lows:
