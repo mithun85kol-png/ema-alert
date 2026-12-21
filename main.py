@@ -6203,7 +6203,18 @@ def _consol_info(d, i, close, bull):
                 m += 1; hi, lo = h2, l2
             n = m; ratio = (hi - lo) / atr
         broke = (close > hi) if bull else (close < lo)
-        return {"ok": ratio <= mult, "ratio": ratio, "hi": hi, "lo": lo, "n": n, "mult": mult, "broke": bool(broke), "atr": atr}
+        # 2026-12-21: the box must sit near the BB middle line (stop loss = middle line, so the closer the box, the smaller the stop loss)
+        mid = None; near = True; mdist = None
+        try:
+            mid = (float(d["bb_up"].iloc[i - 1]) + float(d["bb_lo"].iloc[i - 1])) / 2.0
+            mdist = abs((hi + lo) / 2.0 - mid) / atr
+            near = mdist <= float(getattr(config, "BB_CONSOL_MID_ATR", 1.0))
+        except Exception:
+            mid = None
+        if not getattr(config, "BB_CONSOL_NEAR_MID_MUST", False):
+            near = True
+        return {"ok": ratio <= mult and near, "ratio": ratio, "hi": hi, "lo": lo, "n": n, "mult": mult, "broke": bool(broke), "atr": atr,
+                "mid": mid, "mdist": mdist, "near": near}
     except Exception:
         return None
 
@@ -7348,7 +7359,7 @@ def _bb_scan_symbol_core(symbol, df15, now_ist, saved_state, fno_underlyings, bb
                         _cn = _consol_info(d, int(r.name), close, bull)
                     if not (_cn and _cn["ok"] and _cn["broke"]):
                         qualifies = False
-                        print(f"BBSKIP {symbol} {ct[11:16]} {direction}: consolidation break nei" + (f" (box {_cn['lo']:g}-{_cn['hi']:g}, range {_cn['ratio']:.1f}x ATR, limit {_cn['mult']:g}x, close {close:g})" if _cn else " (data nei)"), flush=True)
+                        print(f"BBSKIP {symbol} {ct[11:16]} {direction}: consolidation break nei" + (f" (box {_cn['lo']:g}-{_cn['hi']:g}, range {_cn['ratio']:.1f}x ATR, limit {_cn['mult']:g}x, middle band theke {(_cn.get('mdist') or 0):.1f}x ATR dure, close {close:g})" if _cn else " (data nei)"), flush=True)
                 if (not is_index) and outside and getattr(config, "BB_ZONE_INFO", True):
                     base["sr"] = _sr_zones(d, int(r.name), close, bull)   # information only: stock + commodity
                 if not is_index and not is_comm:
@@ -7828,6 +7839,9 @@ def send_bb_summary(hits, now_ist, kind):
                 _st = ("tight box (" if _ci["ok"] else "tight box noy (") + f"range {_ci['ratio']:.1f}x ATR, limit {_ci['mult']:g}x)"
                 _bk = (("box er upore close" if bull else "box er niche close") if _ci["broke"] else "box er bhitore / break hoyni")
                 top += f"\n{mk(_both)} Consolidation: {_ci['n']} candle tight (info) {_bx} \u00b7 {_st} \u00b7 {_bk}"
+                if _ci.get("mid") is not None and _ci.get("mdist") is not None:
+                    _slp = abs(h["close"] - _ci["mid"]) / h["close"] * 100.0 if h.get("close") else 0.0
+                    top += f"\n{mk(_ci.get('near', True))} Box middle band er kache ({_ci['mdist']:.1f}x ATR dure, limit {float(getattr(config, 'BB_CONSOL_MID_ATR', 1.0)):g}x) \u00b7 SL middle band {_ci['mid']:.2f} (~{_slp:.1f}%)"
             _srline = ""
             _oitop = ""
             _sr = h.get("sr")

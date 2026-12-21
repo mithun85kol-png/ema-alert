@@ -1736,3 +1736,6 @@ DAILY_SQUEEZE_FIRST_ONLY = True   # daily summary: only stocks/index/commodity w
 
 BB_CONSOL_MUST = True   # every BB break alert also needs a tight consolidation box (<= BB_CONSOL_ATR_MULT x ATR) that the candle closes beyond
 BB_CONSOL_MIN_CANDLES = 3   # smallest box that counts as consolidation (was 12 = BB_CONSOL_LOOKBACK); longer tight boxes are measured and shown
+
+BB_CONSOL_NEAR_MID_MUST = True   # consolidation box must sit near the BB middle line (small stop loss)
+BB_CONSOL_MID_ATR = 1.0          # max distance of the box centre from the middle line, in ATR
