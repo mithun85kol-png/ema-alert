@@ -5274,6 +5274,11 @@ def run_daily_bb_report(now_ist):
             print(f"Daily list saved: as-of {latest}, {len(ups)} upper, {len(lows)} lower", flush=True)
         except Exception as e:
             print(f"Daily list save failed: {e}", flush=True)
+        _n_raw = len(ups) + len(lows)
+        if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):   # 2026-12-21: only SQUEEZE BREAK + FIRST day outside the band
+            _ok = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+            ups, lows = [r for r in ups if _ok(r)], [r for r in lows if _ok(r)]
+            print(f"Daily BB: squeeze-break + prothom din filter: {_n_raw} -> {len(ups) + len(lows)}", flush=True)
         day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
         when = "AJKER (day-end)" if use_today else "AGER DIN"
         if getattr(config, "DAILY_BB_SIMPLE", False):
@@ -5299,6 +5304,9 @@ def run_daily_bb_report(now_ist):
         _iu, _il, _ic = ([], [], 0)
         if getattr(config, "DAILY_BB_IC_ENABLED", True):
             _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
+            if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):
+                _ok2 = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+                _iu, _il = [r for r in _iu if _ok2(r)], [r for r in _il if _ok2(r)]
         _lines(ups, "\U0001F7E2", "upper")
         if lows:
             body.append("")
@@ -6170,7 +6178,7 @@ def _consol_info(d, i, close, bull):
     try:
         d = d.copy(deep=False)
         d.attrs = {}      # raw_today / df5_multi (DataFrames) in attrs make pd.concat raise "truth value of a DataFrame is ambiguous"
-        n = int(getattr(config, "BB_CONSOL_LOOKBACK", 12))
+        n = int(getattr(config, "BB_CONSOL_MIN_CANDLES", 3))   # 2026-12-21: no real minimum - the box is extended back as long as it stays tight
         ap = int(getattr(config, "BB_CONSOL_ATR_PERIOD", 14))
         if i < n + 1 or i >= len(d):
             return None
@@ -6184,6 +6192,16 @@ def _consol_info(d, i, close, bull):
             return None
         ratio = (hi - lo) / atr
         mult = float(getattr(config, "BB_CONSOL_ATR_MULT", 3.0))
+        if ratio <= mult:     # 2026-12-21: tight - extend the box back while it stays tight, so the message can tell HOW MANY candles it lasted
+            mx = int(getattr(config, "BB_CONSOL_MAX_CANDLES", 80))
+            m = n
+            while m < min(mx, i):
+                w2 = d.iloc[i - m - 1:i]
+                h2, l2 = float(w2["high"].max()), float(w2["low"].min())
+                if (h2 - l2) / atr > mult:
+                    break
+                m += 1; hi, lo = h2, l2
+            n = m; ratio = (hi - lo) / atr
         broke = (close > hi) if bull else (close < lo)
         return {"ok": ratio <= mult, "ratio": ratio, "hi": hi, "lo": lo, "n": n, "mult": mult, "broke": bool(broke), "atr": atr}
     except Exception:
@@ -7322,6 +7340,15 @@ def _bb_scan_symbol_core(symbol, df15, now_ist, saved_state, fno_underlyings, bb
                 base["pp"] = ((float(_h) + float(_l) + float(_c)) / 3.0) if (_h and _l and _c) else None
                 if ((not is_index) or getattr(config, "BB_CONSOL_INDEX", True)) and getattr(config, "BB_CONSOL_INFO", True):
                     base["consol"] = _consol_info(d, int(r.name), close, bull)   # information only: stock + commodity
+                if outside and qualifies and not active and getattr(config, "BB_CONSOL_MUST", False):
+                    # MUST (2026-12-21): the box of the last BB_CONSOL_LOOKBACK candles must be tight (<= BB_CONSOL_ATR_MULT x ATR) AND the
+                    # alert candle must close beyond it (above the box high = bullish, below the box low = bearish)
+                    _cn = base.get("consol")
+                    if _cn is None:
+                        _cn = _consol_info(d, int(r.name), close, bull)
+                    if not (_cn and _cn["ok"] and _cn["broke"]):
+                        qualifies = False
+                        print(f"BBSKIP {symbol} {ct[11:16]} {direction}: consolidation break nei" + (f" (box {_cn['lo']:g}-{_cn['hi']:g}, range {_cn['ratio']:.1f}x ATR, limit {_cn['mult']:g}x, close {close:g})" if _cn else " (data nei)"), flush=True)
                 if (not is_index) and outside and getattr(config, "BB_ZONE_INFO", True):
                     base["sr"] = _sr_zones(d, int(r.name), close, bull)   # information only: stock + commodity
                 if not is_index and not is_comm:
@@ -7800,7 +7827,7 @@ def send_bb_summary(hits, now_ist, kind):
                 _bx = f"{_ci['lo']:g}\u2013{_ci['hi']:g}"
                 _st = ("tight box (" if _ci["ok"] else "tight box noy (") + f"range {_ci['ratio']:.1f}x ATR, limit {_ci['mult']:g}x)"
                 _bk = (("box er upore close" if bull else "box er niche close") if _ci["broke"] else "box er bhitore / break hoyni")
-                top += f"\n{mk(_both)} Consolidation (info): ager {_ci['n']} candle {_bx} \u00b7 {_st} \u00b7 {_bk}"
+                top += f"\n{mk(_both)} Consolidation: {_ci['n']} candle tight (info) {_bx} \u00b7 {_st} \u00b7 {_bk}"
             _srline = ""
             _oitop = ""
             _sr = h.get("sr")

@@ -1731,3 +1731,8 @@ BB2_REVERSAL_ENABLED = False
 # no 15-min stock alert. Index / commodity / Gold-Silver 5-min unchanged.
 STOCK_BB_DAILY_FILTER = False
 BB_SQUEEZE_ONLY = True   # every BB break alert (stock/index/commodity, 5/15/60-min) only on a squeeze break
+
+DAILY_SQUEEZE_FIRST_ONLY = True   # daily summary: only stocks/index/commodity with a SQUEEZE BREAK on the FIRST day outside the band
+
+BB_CONSOL_MUST = True   # every BB break alert also needs a tight consolidation box (<= BB_CONSOL_ATR_MULT x ATR) that the candle closes beyond
+BB_CONSOL_MIN_CANDLES = 3   # smallest box that counts as consolidation (was 12 = BB_CONSOL_LOOKBACK); longer tight boxes are measured and shown
