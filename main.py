@@ -5276,9 +5276,9 @@ def run_daily_bb_report(now_ist):
             print(f"Daily list save failed: {e}", flush=True)
         _n_raw = len(ups) + len(lows)
         if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):   # 2026-12-21: only SQUEEZE BREAK + FIRST day outside the band
-            _ok = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+            _ok = lambda r: bool(r.get("squeeze_n")) and (not getattr(config, "DAILY_FIRST_DAY_ONLY", False) or int(r.get("days_out", 1) or 1) <= 1)
             ups, lows = [r for r in ups if _ok(r)], [r for r in lows if _ok(r)]
-            print(f"Daily BB: squeeze-break + prothom din filter: {_n_raw} -> {len(ups) + len(lows)}", flush=True)
+            print(f"Daily BB: squeeze-break must filter: {_n_raw} -> {len(ups) + len(lows)}", flush=True)
         day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
         when = "AJKER (day-end)" if use_today else "AGER DIN"
         if getattr(config, "DAILY_BB_SIMPLE", False):
@@ -5305,7 +5305,7 @@ def run_daily_bb_report(now_ist):
         if getattr(config, "DAILY_BB_IC_ENABLED", True):
             _iu, _il, _ic = _dbb_ic_rows(now_ist, use_today, period, k)
             if getattr(config, "DAILY_SQUEEZE_FIRST_ONLY", False):
-                _ok2 = lambda r: bool(r.get("squeeze_n")) and int(r.get("days_out", 1) or 1) <= 1
+                _ok2 = lambda r: bool(r.get("squeeze_n")) and (not getattr(config, "DAILY_FIRST_DAY_ONLY", False) or int(r.get("days_out", 1) or 1) <= 1)
                 _iu, _il = [r for r in _iu if _ok2(r)], [r for r in _il if _ok2(r)]
         _lines(ups, "\U0001F7E2", "upper")
         if lows:
@@ -5315,6 +5315,13 @@ def run_daily_bb_report(now_ist):
         if not ups and not lows:
             if not getattr(config, "DAILY_BB_NOTIFY_WHEN_EMPTY", True) and not _iu and not _il:
                 print("Daily BB report: no stock / index / commodity closed outside the band - nothing sent.", flush=True)
+                if getattr(config, "DAILY_BB_EMPTY_STATUS", False):   # 2026-12-22: one short line so you can tell "no match" from "report did not run"
+                    try:
+                        _post_html_chunks([f"\u2139\ufe0f <b>DAILY BB ({when})</b>  {now_ist.strftime('%d %b %H:%M')}"],
+                                          [f"{day_txt}: {_n_raw} stock band er baire, kintu squeeze break"
+                                           + (" + prothom din" if getattr(config, "DAILY_FIRST_DAY_ONLY", False) else "") + " ek-o nei \u2014 summary nei."], "daily_bb")
+                    except Exception as _e:
+                        print(f"daily BB empty status failed: {_e}", flush=True)
                 return True
             body.append(f"{day_txt} e kono F&amp;O stock upper band er upore close kore ni (RSI &gt; {rsi_min:g}).")
         if getattr(config, "DAILY_BB_IC_ENABLED", True):     # 2026-12-19: separate section for index + commodity
@@ -5365,6 +5372,130 @@ def run_daily_bb_report(now_ist):
     except Exception as e:
         print(f"Daily BB report failed: {e}", flush=True)
         return True   # do not retry a crashing report every run
+
+
+def _rsi_dwm_from_hist(hist):
+    """(daily, weekly, monthly) RSI(14) from a daily history list (Wilder, same _rsi_series as everywhere). Missing -> None."""
+    out = [None, None, None]
+    try:
+        df = pd.DataFrame(hist)
+        df["date"] = pd.to_datetime(df["date"])
+        c = df.sort_values("date").set_index("date")["close"].astype(float)
+        if len(c) > 15:
+            v = _rsi_series(c.tolist()).iloc[-1]
+            out[0] = None if pd.isna(v) else float(v)
+        wk = c.resample("W-FRI").last().dropna()
+        if len(wk) > 15:
+            v = _rsi_series(wk.tolist()).iloc[-1]
+            out[1] = None if pd.isna(v) else float(v)
+        try:
+            mo = c.resample("ME").last().dropna()
+        except Exception:
+            mo = c.resample("M").last().dropna()
+        if len(mo) > 15:
+            v = _rsi_series(mo.tolist()).iloc[-1]
+            out[2] = None if pd.isna(v) else float(v)
+    except Exception:
+        pass
+    return tuple(out)
+
+
+def run_rsi_screen_report(now_ist, evening):
+    """2026-12-22: F&O stocks with Monthly RSI > RSI_SCREEN_MONTHLY_MIN (69), Weekly RSI > RSI_SCREEN_WEEKLY_MIN (60) and
+    Daily RSI between RSI_SCREEN_DAILY_MIN and RSI_SCREEN_DAILY_MAX (35-40) - strong stock on a daily pullback. Morning (09:10) uses
+    the previous completed daily candle, evening (17:00) uses today's. Returns True when done (or nothing to retry), False = retry."""
+    import html as _html
+    from telegram_notifier import _post_html_chunks
+    try:
+        today_str = now_ist.date().isoformat()
+        watchlist = dict(instruments.resolve_fo_stock_list(None))
+        _fo_names = set(watchlist.keys())
+        if getattr(config, "RSI_SCREEN_UNIVERSE", "fo+n500") == "fo+n500":     # 2026-12-22: cash stocks too (Nifty 500)
+            watchlist.update(instruments.resolve_nifty500_stocks())
+        if not watchlist:
+            print("RSI screen: empty watchlist - skipping.", flush=True)
+            return True
+        histories, failed = _fetch_daily_histories(watchlist, int(getattr(config, "RSI_SCREEN_HISTORY_DAYS", 1800)), include_today=evening)
+        if not evening:      # never judge today's still-forming candle
+            histories = {s_: [r for r in h if str(r["date"])[:10] < today_str] for s_, h in histories.items()}
+        histories = {s_: h for s_, h in histories.items() if h}
+        _minliq = float(getattr(config, "RSI_SCREEN_MIN_AVG_TURNOVER_CR", getattr(config, "DAILY_BB_MIN_AVG_TURNOVER_CR", 0)) or 0)
+        _n_all = len(histories)
+        if _minliq > 0:      # same liquidity rule as the daily BB summary: avg traded value of the last 20 completed daily candles (Rs crore)
+            _keep = {}
+            for s_, h_ in histories.items():
+                _t = [float(r["close"]) * float(r.get("volume") or 0) for r in h_[-20:]]
+                if _t and (sum(_t) / len(_t)) / 1e7 >= _minliq:
+                    _keep[s_] = h_
+            histories = _keep
+        latest = max((str(h[-1]["date"])[:10] for h in histories.values()), default=None)
+        if not latest:
+            print("RSI screen: no daily data - nothing sent.", flush=True)
+            return False
+        if evening:
+            n_today = sum(1 for h in histories.values() if str(h[-1]["date"])[:10] == today_str)
+            if latest != today_str or n_today < 0.7 * len(histories):
+                print(f"RSI screen (evening): today's daily candle not ready yet ({n_today}/{len(histories)}) - will retry.", flush=True)
+                return False
+        m_min = float(getattr(config, "RSI_SCREEN_MONTHLY_MIN", 69))
+        w_min = float(getattr(config, "RSI_SCREEN_WEEKLY_MIN", 60))
+        d_lo, d_hi = float(getattr(config, "RSI_SCREEN_DAILY_MIN", 35)), float(getattr(config, "RSI_SCREEN_DAILY_MAX", 40))
+        rows = []
+        for sym, h in histories.items():
+            try:
+                if str(h[-1]["date"])[:10] != latest:
+                    continue
+                d_, w_, m_ = _rsi_dwm_from_hist(h)
+                if d_ is None or w_ is None or m_ is None:
+                    continue
+                if m_ > m_min and w_ > w_min and d_lo <= d_ <= d_hi:
+                    c1 = float(h[-1]["close"]); c0 = float(h[-2]["close"]) if len(h) > 1 else c1
+                    rows.append({"symbol": sym, "close": c1, "chg": (c1 - c0) / c0 * 100.0 if c0 else 0.0, "d": d_, "w": w_, "m": m_})
+            except Exception as e:
+                print(f"RSI screen: {sym} failed: {e}", flush=True)
+        print(f"RSI screen ({'evening' if evening else 'morning'}): {len(rows)} match of {len(histories)} stocks, {len(failed)} fetch failures.", flush=True)
+        day_txt = dt.date.fromisoformat(latest).strftime("%d %b")
+        when = "AJKER (day-end)" if evening else "AGER DIN"
+        head = [f"\U0001F4CA <b>RSI SCREEN \u2014 {when}</b>  {now_ist.strftime('%d %b %H:%M')}",
+                f"<i>{day_txt} er daily candle \u00b7 Monthly RSI &gt; {m_min:g} \u00b7 Weekly RSI &gt; {w_min:g} \u00b7 Daily RSI {d_lo:g}\u2013{d_hi:g} \u00b7 liquid stock (avg turnover {_minliq:g} cr+, {len(histories)}/{_n_all}) \u00b7 {len(rows)} ta match</i>"]
+        body = []
+        for i, r in enumerate(sorted(rows, key=lambda r: -r["m"]), 1):
+            sec = _sector_label(r["symbol"]) or "Other"
+            body.append(f"{i}. <b>{_html.escape(r['symbol'])}</b> ({_html.escape(sec)}) {'F&amp;O' if r['symbol'] in _fo_names else 'Cash'} <a href=\"{build_chart_link(r['symbol'])}\">Chart</a>\n"
+                        f"    {r['close']:g} ({r['chg']:+.2f}%) \u00b7 RSI D {r['d']:.1f} \u00b7 W {r['w']:.1f} \u00b7 M {r['m']:.1f}")
+        if not rows:
+            if not getattr(config, "RSI_SCREEN_NOTIFY_WHEN_EMPTY", True):
+                return True
+            body.append(f"{day_txt}: kono stock er Monthly &gt; {m_min:g}, Weekly &gt; {w_min:g} ar Daily {d_lo:g}\u2013{d_hi:g} mele ni ({len(histories)} stock check).")
+        _post_html_chunks(head, body, "rsi_screen")
+        return True
+    except Exception as e:
+        print(f"RSI screen failed: {e}", flush=True)
+        return True
+
+
+def maybe_run_rsi_screen_once_a_day(now_ist):
+    """Weekdays: MORNING at/after RSI_SCREEN_MORNING_AFTER (until 12:00) and EVENING at/after RSI_SCREEN_EVENING_AFTER (until
+    RSI_SCREEN_EVENING_UNTIL, retried until today's candle is there). Once per slot per day (state keys RSI_SCREEN_AM / RSI_SCREEN_PM)."""
+    if not getattr(config, "RSI_SCREEN_ENABLED", False) or now_ist.weekday() >= 5:
+        return
+    today = now_ist.date().isoformat()
+    mh, mm = (int(x) for x in config.RSI_SCREEN_MORNING_AFTER.split(":"))
+    if dt.time(mh, mm) <= now_ist.time() <= dt.time(12, 0):
+        st = state.load_state()
+        if not state.already_alerted(st, "RSI_SCREEN_AM", "DONE", today):
+            state.mark_alerted(st, "RSI_SCREEN_AM", "DONE", today)   # mark first: a crash must not retry every run
+            state.save_state(st)
+            run_rsi_screen_report(now_ist, evening=False)
+    eh, em = (int(x) for x in config.RSI_SCREEN_EVENING_AFTER.split(":"))
+    uh, um = (int(x) for x in config.RSI_SCREEN_EVENING_UNTIL.split(":"))
+    if dt.time(eh, em) <= now_ist.time() <= dt.time(uh, um):
+        st = state.load_state()
+        if not state.already_alerted(st, "RSI_SCREEN_PM", "DONE", today):
+            if run_rsi_screen_report(now_ist, evening=True):
+                st = state.load_state()
+                state.mark_alerted(st, "RSI_SCREEN_PM", "DONE", today)
+                state.save_state(st)
 
 
 def maybe_run_daily_bb_once_a_day(now_ist):
@@ -8856,6 +8987,8 @@ def _run_bb_live():
     done, rsi_try, rsi_thr, open_done = set(), None, None, False
     _dbb_started = [False]
     _eve_try = [None]
+    _rsc_started = [False]
+    _rsc_try = [None]
     while True:
         now = _now_ist()
         if now >= end_dt:
@@ -8870,6 +9003,25 @@ def _run_bb_live():
             except Exception as _e:
                 print(f"daily_bb from bb_live failed: {_e}", flush=True)
         nxt = [end_dt]
+        _rsc_wake = []
+        try:   # 2026-12-22: RSI screen (Monthly>69, Weekly>60, Daily 35-40): morning 09:10 + evening 17:00, own background thread
+            if getattr(config, "RSI_SCREEN_ENABLED", False) and now.weekday() < 5:
+                _rm = tuple(int(x) for x in config.RSI_SCREEN_MORNING_AFTER.split(":"))
+                _re, _ru = (tuple(int(x) for x in config.RSI_SCREEN_EVENING_AFTER.split(":")), tuple(int(x) for x in config.RSI_SCREEN_EVENING_UNTIL.split(":")))
+                _in_am = dt.time(*_rm) <= now.time() <= dt.time(12, 0)
+                _in_pm = dt.time(*_re) <= now.time() <= dt.time(*_ru)
+                if ((_in_am and not _rsc_started[0]) or (_in_pm and (_rsc_try[0] is None or (now - _rsc_try[0]).total_seconds() > 600))):
+                    if _in_am:
+                        _rsc_started[0] = True
+                    _rsc_try[0] = now
+                    threading.Thread(target=maybe_run_rsi_screen_once_a_day, args=(now,), daemon=True).start()
+                for _t0 in (_rm, _re):
+                    _wk = now.replace(hour=_t0[0], minute=_t0[1], second=3, microsecond=0)
+                    if _wk > now:
+                        _rsc_wake.append(_wk)
+        except Exception as _e:
+            print(f"rsi_screen from bb_live failed: {_e}", flush=True)
+        nxt.extend(_rsc_wake)
         if not _dbb_started[0] and getattr(config, "DAILY_BB_SIMPLE", False):
             try:
                 _dh2, _dm2 = (int(x) for x in config.DAILY_BB_RUN_AFTER.split(":"))
