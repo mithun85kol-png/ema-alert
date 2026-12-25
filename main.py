@@ -1133,10 +1133,24 @@ def fetch_daily_history(instrument_key, days_back=40, include_today=False):
         return []
 
     candles_sorted = sorted(candles, key=lambda c: c[0])
-    return [
+    out = [
         {"date": c[0], "open": c[1], "high": c[2], "low": c[3], "close": c[4], "volume": c[5]}
         for c in candles_sorted
     ]
+    # 2026-12-24: Upstox's daily endpoint often has NO row for today even after the close (that is why the 17:00 day-end reports never
+    # came). After 15:31 build today's candle from the 1-minute intraday data instead (only if the session is complete).
+    try:
+        if (include_today and getattr(config, "DAILY_TODAY_FROM_INTRADAY", True) and _now_ist().time() >= dt.time(15, 31)
+                and str(out[-1]["date"])[:10] != today.isoformat() and not str(instrument_key).startswith("MCX")):
+            m1 = fetch_1min_candles(instrument_key)
+            if m1 is not None and not m1.empty:
+                m1 = m1[m1["timestamp"].dt.date == today]
+                if not m1.empty and m1["timestamp"].iloc[-1].time() >= dt.time(15, 25):
+                    out.append({"date": f"{today.isoformat()}T00:00:00+05:30", "open": float(m1["open"].iloc[0]), "high": float(m1["high"].max()),
+                                "low": float(m1["low"].min()), "close": float(m1["close"].iloc[-1]), "volume": float(m1["volume"].sum())})
+    except Exception as e:
+        print(f"today's daily candle from intraday failed for {instrument_key}: {e}", flush=True)
+    return out
 
 
 MOMENTUM_VOLUME_CACHE_FILE = "momentum_volume_cache.json"
@@ -9017,6 +9031,7 @@ def _run_bb_live():
                     if _in_am:
                         _rsc_started[0] = True
                     _rsc_try[0] = now
+                    print(f"RSI screen: starting {'morning' if _in_am else 'evening'} run {now.strftime('%H:%M:%S')}", flush=True)
                     threading.Thread(target=maybe_run_rsi_screen_once_a_day, args=(now,), daemon=True).start()
                 for _t0 in (_rm, _re):
                     _wk = now.replace(hour=_t0[0], minute=_t0[1], second=3, microsecond=0)
@@ -9087,6 +9102,7 @@ def _run_bb_live():
                 if (dt.time(_eh, _em) <= now.time() <= dt.time(_uh, _um) and now.weekday() < 5
                         and (_eve_try[0] is None or (now - _eve_try[0]).total_seconds() > 600)):
                     _eve_try[0] = now
+                    print(f"Daily BB evening: starting run {now.strftime('%H:%M:%S')}", flush=True)
                     threading.Thread(target=maybe_run_daily_bb_once_a_day, args=(now,), daemon=True).start()
                 nxt.append(now.replace(hour=_eh, minute=_em, second=5, microsecond=0)) if now.time() < dt.time(_eh, _em) else None
         except Exception as _e:

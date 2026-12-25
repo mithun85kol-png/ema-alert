@@ -1756,3 +1756,7 @@ RSI_SCREEN_NOTIFY_WHEN_EMPTY = True   # no match -> one short line (set False to
 DAILY_BB_EMPTY_STATUS = True          # daily BB summary: when nothing passes, send ONE short line instead of staying silent (set False = silent)
 RSI_SCREEN_UNIVERSE = "fo+n500"   # "fo" = only F&O stocks; "fo+n500" = F&O + Nifty 500 cash stocks
 RSI_SCREEN_MIN_AVG_TURNOVER_CR = 50   # same liquidity rule as the daily BB summary (avg 20-day traded value, Rs crore)
+
+DAILY_TODAY_FROM_INTRADAY = True   # after 15:31 build today's daily candle from 1-min data when the Upstox daily endpoint has no row for today
+RSI_SCREEN_MONTHLY_MIN = 60
+RSI_SCREEN_DAILY_MAX = 42
