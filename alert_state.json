@@ -1,119 +1,35 @@
 {
-  "RSI_SCREEN_AM:DONE": [
-    "2026-12-25"
-  ],
-  "DL::YESBANK:UP": [
-    "2026-12-24"
-  ],
-  "DL::ACUTAAS:UP": [
-    "2026-12-24"
-  ],
-  "DL::ENGINERSIN:UP": [
-    "2026-12-24"
-  ],
-  "DL::BELRISE:UP": [
-    "2026-12-24"
-  ],
-  "DL::AEGISLOG:UP": [
-    "2026-12-24"
-  ],
-  "DL::JUBLINGREA:UP": [
-    "2026-12-24"
-  ],
-  "DL::MARUTI:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::GODREJCP:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::SAGILITY:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::ASTRAL:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::TECHM:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::BRITANNIA:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::UNITDSPR:DOWN": [
-    "2026-12-24"
-  ],
   "DL::VOLTAS:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::COCHINSHIP:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::ASIANPAINT:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::MPHASIS:DOWN": [
     "2026-12-24"
   ],
   "DL::TATAPOWER:DOWN": [
     "2026-12-24"
   ],
-  "DL::INDUSTOWER:DOWN": [
+  "DL::UNITDSPR:DOWN": [
     "2026-12-24"
   ],
-  "DL::DLF:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::INDIGO:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::BHARTIARTL:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::DMART:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::SRF:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::PERSISTENT:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::KEI:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::HAVELLS:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::POLYCAB:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::ASHOKLEY:DOWN": [
-    "2026-12-24"
-  ],
-  "DL::BLUESTARCO:DOWN": [
+  "DLIST_META:ASOF": [
     "2026-12-24"
   ],
   "DL::COLPAL:DOWN": [
     "2026-12-24"
   ],
-  "DL::VEDPOWER:DOWN": [
+  "DL::ACUTAAS:UP": [
     "2026-12-24"
   ],
-  "DL::ZEEL:DOWN": [
+  "DL::BRITANNIA:DOWN": [
     "2026-12-24"
   ],
-  "DL::WELSPUNLIV:DOWN": [
+  "DL::KEI:DOWN": [
     "2026-12-24"
   ],
-  "DL::CHOICEIN:DOWN": [
+  "DL::DMART:DOWN": [
     "2026-12-24"
   ],
-  "DL::CARTRADE:DOWN": [
+  "DL::AEGISLOG:UP": [
     "2026-12-24"
   ],
-  "DL::PVRINOX:DOWN": [
-    "2026-12-24"
-  ],
-  "DLIST_META:ASOF": [
+  "DL::SRF:DOWN": [
     "2026-12-24"
   ],
   "BB15_PASS:DONE": [
@@ -168,7 +84,91 @@
     "2026-12-25 19:45:00|B5",
     "2026-12-25 19:50:00|B5"
   ],
+  "DL::ENGINERSIN:UP": [
+    "2026-12-24"
+  ],
+  "RSI_SCREEN_AM:DONE": [
+    "2026-12-25"
+  ],
+  "DL::BELRISE:UP": [
+    "2026-12-24"
+  ],
+  "DL::MPHASIS:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::INDUSTOWER:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::COCHINSHIP:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::VEDPOWER:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ZEEL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::POLYCAB:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::YESBANK:UP": [
+    "2026-12-24"
+  ],
+  "DL::WELSPUNLIV:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::TECHM:DOWN": [
+    "2026-12-24"
+  ],
   "OPEN15M_REPORT:DONE": [
     "2026-12-25"
+  ],
+  "DL::JUBLINGREA:UP": [
+    "2026-12-24"
+  ],
+  "DL::MARUTI:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::BHARTIARTL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::PVRINOX:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::CHOICEIN:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::CARTRADE:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ASTRAL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::HAVELLS:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::INDIGO:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::SAGILITY:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ASHOKLEY:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::BLUESTARCO:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ASIANPAINT:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::PERSISTENT:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::GODREJCP:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::DLF:DOWN": [
+    "2026-12-24"
   ]
 }
