@@ -1,530 +1,174 @@
 {
-  "HYUNDAI::BB_BREAK:BEARISH": [
-    "2026-12-24 12:00:00+05:30"
+  "RSI_SCREEN_AM:DONE": [
+    "2026-12-25"
   ],
-  "FORCEMOT::BB_BREAK:BEARISH": [
-    "2026-12-24 11:45:00+05:30"
-  ],
-  "MAZDOCK::BB_BREAK:BEARISH": [
-    "2026-12-24 10:15:00+05:30"
-  ],
-  "SOLARINDS::BB_BREAK:BEARISH": [
-    "2026-12-24 10:45:00+05:30"
-  ],
-  "VOLTAS::BB_REENTRY:BEARISH": [
-    "2026-12-24 13:15:00+05:30"
-  ],
-  "BAJAJ-AUTO::BB_BREAK:BULLISH": [
-    "2026-12-24 11:45:00+05:30"
-  ],
-  "BAJAJFINSV::BB_REENTRY:BEARISH": [
-    "2026-12-24 15:15:00+05:30"
-  ],
-  "SILVERM::BB_BREAK60:BULLISH": [
-    "2026-12-24 09:00:00+05:30"
-  ],
-  "NIFTY BANK::BB_BREAK:BULLISH": [
-    "2026-12-24 12:30:00+05:30"
-  ],
-  "SILVERM::BB_BREAK5:BULLISH": [
-    "2026-12-24 19:00:00+05:30"
-  ],
-  "INFY::BB_BREAK60:BEARISH": [
-    "2026-12-24 11:15:00+05:30"
-  ],
-  "HAL::BB_BREAK:BEARISH": [
-    "2026-12-24 13:30:00+05:30"
-  ],
-  "BAJAJFINSV::BB_BREAK:BEARISH": [
-    "2026-12-24 13:45:00+05:30"
-  ],
-  "HEROMOTOCO::BB_BREAK60:BEARISH": [
-    "2026-12-24 13:15:00+05:30"
-  ],
-  "APLAPOLLO::BB_REENTRY:BEARISH": [
-    "2026-12-24 14:30:00+05:30"
-  ],
-  "SILVERM::BB_REENTRY5:BULLISH": [
-    "2026-12-24 19:15:00+05:30"
-  ],
-  "NIFTY BANK::BB_REENTRY:BULLISH": [
-    "2026-12-24 13:15:00+05:30"
-  ],
-  "SILVERM::BB_BREAK:BULLISH": [
-    "2026-12-24 20:30:00+05:30"
-  ],
-  "GOLDM::BB_REENTRY60:BULLISH": [
-    "2026-12-24 15:00:00+05:30",
-    "2026-12-24 18:00:00+05:30"
-  ],
-  "BAJAJ-AUTO::BB_REENTRY:BULLISH": [
-    "2026-12-24 13:30:00+05:30"
-  ],
-  "ZYDUSLIFE::BB_BREAK:BEARISH": [
-    "2026-12-24 12:30:00+05:30"
-  ],
-  "SILVERM::BB_REENTRY60:BULLISH": [
-    "2026-12-24 16:00:00+05:30",
-    "2026-12-24 18:00:00+05:30"
-  ],
-  "TORNTPHARM::BB_BREAK:BULLISH": [
-    "2026-12-24 13:00:00+05:30"
-  ],
-  "HEROMOTOCO::BB_BREAK:BEARISH": [
-    "2026-12-24 13:30:00+05:30"
-  ],
-  "MAZDOCK::BB_REENTRY:BEARISH": [
-    "2026-12-24 11:15:00+05:30"
-  ],
-  "GODREJPROP::BB_BREAK:BEARISH": [
-    "2026-12-24 11:15:00+05:30"
-  ],
-  "PIIND::BB_REENTRY:BEARISH": [
-    "2026-12-24 12:15:00+05:30"
-  ],
-  "DMART::BB_REENTRY:BEARISH": [
-    "2026-12-24 12:45:00+05:30"
-  ],
-  "GOLDM::BB_BREAK60:BULLISH": [
-    "2026-12-24 09:00:00+05:30"
-  ],
-  "DMART::BB_BREAK:BEARISH": [
-    "2026-12-24 10:45:00+05:30"
-  ],
-  "NATGASMINI::BB_BREAK:BEARISH": [
-    "2026-12-24 20:00:00+05:30"
-  ],
-  "ZYDUSLIFE::BB_REENTRY:BEARISH": [
-    "2026-12-24 13:45:00+05:30"
-  ],
-  "ACUTAAS::BB_BREAK:BULLISH": [
-    "2026-12-24 14:30:00+05:30"
-  ],
-  "VOLTAS::BB_BREAK:BEARISH": [
-    "2026-12-24 10:15:00+05:30"
-  ],
-  "BB15_PASS:DONE": [
-    "2026-12-24 19:50:00|B5",
-    "2026-12-24 19:00:00|B60",
-    "2026-12-24 20:45:00|B5",
-    "2026-12-24 20:50:00|B5",
-    "2026-12-24 20:45:00|B",
-    "2026-12-24 20:55:00|B5",
-    "2026-12-24 20:00:00|B60",
-    "2026-12-24 21:00:00|B5",
-    "2026-12-24 21:05:00|B5",
-    "2026-12-24 21:00:00|B",
-    "2026-12-24 21:10:00|B5",
-    "2026-12-24 21:15:00|B5",
-    "2026-12-24 21:20:00|B5",
-    "2026-12-24 21:15:00|B",
-    "2026-12-24 21:25:00|B5",
-    "2026-12-24 21:30:00|B5",
-    "2026-12-24 21:35:00|B5",
-    "2026-12-24 21:30:00|B",
-    "2026-12-24 21:40:00|B5",
-    "2026-12-24 21:45:00|B5",
-    "2026-12-24 21:50:00|B5",
-    "2026-12-24 21:45:00|B",
-    "2026-12-24 21:55:00|B5",
-    "2026-12-24 21:00:00|B60",
-    "2026-12-24 22:00:00|B5",
-    "2026-12-24 22:05:00|B5",
-    "2026-12-24 22:00:00|B",
-    "2026-12-24 22:10:00|B5",
-    "2026-12-24 22:15:00|B5",
-    "2026-12-24 22:20:00|B5",
-    "2026-12-24 22:15:00|B",
-    "2026-12-24 22:25:00|B5",
-    "2026-12-24 22:30:00|B5",
-    "2026-12-24 22:35:00|B5",
-    "2026-12-24 22:30:00|B",
-    "2026-12-24 22:40:00|B5",
-    "2026-12-24 22:45:00|B5",
-    "2026-12-24 22:50:00|B5",
-    "2026-12-24 22:45:00|B",
-    "2026-12-24 22:55:00|B5",
-    "2026-12-24 22:00:00|B60",
-    "2026-12-24 23:00:00|B5",
-    "2026-12-24 23:05:00|B5",
-    "2026-12-24 23:00:00|B",
-    "2026-12-24 23:10:00|B5",
-    "2026-12-24 23:15:00|B5",
-    "2026-12-24 23:20:00|B5",
-    "2026-12-24 23:15:00|B",
-    "2026-12-24 23:25:00|B5",
-    "2026-12-24 23:30:00|B5"
-  ],
-  "SOLARINDS::BB_REENTRY:BEARISH": [
-    "2026-12-24 11:00:00+05:30"
-  ],
-  "FORCEMOT::BB_REENTRY:BEARISH": [
-    "2026-12-24 12:30:00+05:30"
-  ],
-  "TATAELXSI::BB_BREAK60:BEARISH": [
-    "2026-12-24 14:15:00+05:30"
-  ],
-  "_alerts_log": {
-    "2026-12-24": [
-      {
-        "symbol": "BDL",
-        "direction": "BEARISH",
-        "time": "2026-12-24 10:15:00+05:30",
-        "price": 1121.0,
-        "key": "NSE_EQ|INE171Z01026",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.78,
-        "sector": "Capital Goods"
-      },
-      {
-        "symbol": "VOLTAS",
-        "direction": "BEARISH",
-        "time": "2026-12-24 10:15:00+05:30",
-        "price": 1156.0,
-        "key": "NSE_EQ|INE226A01021",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.94,
-        "sector": "Consumer Durables"
-      },
-      {
-        "symbol": "MAZDOCK",
-        "direction": "BEARISH",
-        "time": "2026-12-24 10:15:00+05:30",
-        "price": 1885.4,
-        "key": "NSE_EQ|INE249Z01020",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.81,
-        "sector": "Capital Goods"
-      },
-      {
-        "symbol": "DMART",
-        "direction": "BEARISH",
-        "time": "2026-12-24 10:45:00+05:30",
-        "price": 3427.0,
-        "key": "NSE_EQ|INE192R01011",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 3.02,
-        "sector": "Consumer Services"
-      },
-      {
-        "symbol": "SOLARINDS",
-        "direction": "BEARISH",
-        "time": "2026-12-24 10:45:00+05:30",
-        "price": 19420.0,
-        "key": "NSE_EQ|INE343H01029",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.78,
-        "sector": "Chemicals"
-      },
-      {
-        "symbol": "GODREJPROP",
-        "direction": "BEARISH",
-        "time": "2026-12-24 11:15:00+05:30",
-        "price": 1796.6,
-        "key": "NSE_EQ|INE484J01027",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.28,
-        "sector": "Realty"
-      },
-      {
-        "symbol": "PIIND",
-        "direction": "BEARISH",
-        "time": "2026-12-24 11:30:00+05:30",
-        "price": 1277.1,
-        "key": "NSE_EQ|INE603J01030",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.61,
-        "sector": "Chemicals"
-      },
-      {
-        "symbol": "BAJAJ-AUTO",
-        "direction": "BULLISH",
-        "time": "2026-12-24 11:45:00+05:30",
-        "price": 10391.0,
-        "key": "NSE_EQ|INE917I01010",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 5.01,
-        "sector": "Automobile and Auto Components"
-      },
-      {
-        "symbol": "FORCEMOT",
-        "direction": "BEARISH",
-        "time": "2026-12-24 11:45:00+05:30",
-        "price": 26475.0,
-        "key": "NSE_EQ|INE451A01017",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.8,
-        "sector": "Automobile and Auto Components"
-      },
-      {
-        "symbol": "HYUNDAI",
-        "direction": "BEARISH",
-        "time": "2026-12-24 12:00:00+05:30",
-        "price": 1828.7,
-        "key": "NSE_EQ|INE0V6F01027",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.24,
-        "sector": "Automobile and Auto Components"
-      },
-      {
-        "symbol": "INFY",
-        "direction": "BEARISH",
-        "time": "2026-12-24 11:15:00+05:30",
-        "price": 1087.4,
-        "key": "NSE_EQ|INE009A01021",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 2.89,
-        "sector": "Information Technology"
-      },
-      {
-        "symbol": "TCS",
-        "direction": "BEARISH",
-        "time": "2026-12-24 11:15:00+05:30",
-        "price": 2474.9,
-        "key": "NSE_EQ|INE467B01029",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 2.04,
-        "sector": "Information Technology"
-      },
-      {
-        "symbol": "ZYDUSLIFE",
-        "direction": "BEARISH",
-        "time": "2026-12-24 12:30:00+05:30",
-        "price": 1319.7,
-        "key": "NSE_EQ|INE010B01027",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 3.72,
-        "sector": "Healthcare"
-      },
-      {
-        "symbol": "BSE",
-        "direction": "BEARISH",
-        "time": "2026-12-24 12:30:00+05:30",
-        "price": 4280.9,
-        "key": "NSE_EQ|INE118H01025",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.45,
-        "sector": "Financial Services"
-      },
-      {
-        "symbol": "TORNTPHARM",
-        "direction": "BULLISH",
-        "time": "2026-12-24 13:00:00+05:30",
-        "price": 5132.5,
-        "key": "NSE_EQ|INE685A01028",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.64,
-        "sector": "Healthcare"
-      },
-      {
-        "symbol": "HAL",
-        "direction": "BEARISH",
-        "time": "2026-12-24 13:30:00+05:30",
-        "price": 5684.5,
-        "key": "NSE_EQ|INE066F01020",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.94,
-        "sector": "Capital Goods"
-      },
-      {
-        "symbol": "HEROMOTOCO",
-        "direction": "BEARISH",
-        "time": "2026-12-24 13:30:00+05:30",
-        "price": 5215.0,
-        "key": "NSE_EQ|INE158A01026",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.66,
-        "sector": "Automobile and Auto Components"
-      },
-      {
-        "symbol": "BAJAJFINSV",
-        "direction": "BEARISH",
-        "time": "2026-12-24 13:45:00+05:30",
-        "price": 1810.8,
-        "key": "NSE_EQ|INE918I01026",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 0.76,
-        "sector": "Financial Services"
-      },
-      {
-        "symbol": "APLAPOLLO",
-        "direction": "BEARISH",
-        "time": "2026-12-24 14:00:00+05:30",
-        "price": 1601.7,
-        "key": "NSE_EQ|INE702C01027",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.43,
-        "sector": "Capital Goods"
-      },
-      {
-        "symbol": "HEROMOTOCO",
-        "direction": "BEARISH",
-        "time": "2026-12-24 13:15:00+05:30",
-        "price": 5210.0,
-        "key": "NSE_EQ|INE158A01026",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 2.84,
-        "sector": "Automobile and Auto Components"
-      },
-      {
-        "symbol": "ACUTAAS",
-        "direction": "BULLISH",
-        "time": "2026-12-24 14:30:00+05:30",
-        "price": 4542.9,
-        "key": "NSE_EQ|INE00FF01025",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.29,
-        "sector": "Healthcare"
-      },
-      {
-        "symbol": "TATAELXSI",
-        "direction": "BEARISH",
-        "time": "2026-12-24 14:15:00+05:30",
-        "price": 3735.1,
-        "key": "NSE_EQ|INE670A01012",
-        "score": "",
-        "type": "BB",
-        "fno": true,
-        "day": null,
-        "nifty": null,
-        "vol": 1.37,
-        "sector": "Information Technology"
-      }
-    ]
-  },
-  "OPEN15M_REPORT:DONE": [
+  "DL::YESBANK:UP": [
     "2026-12-24"
   ],
-  "HEROMOTOCO::BB_REENTRY:BEARISH": [
-    "2026-12-24 15:15:00+05:30"
+  "DL::ACUTAAS:UP": [
+    "2026-12-24"
   ],
-  "APLAPOLLO::BB_BREAK:BEARISH": [
-    "2026-12-24 14:00:00+05:30"
+  "DL::ENGINERSIN:UP": [
+    "2026-12-24"
   ],
-  "BDL::BB_REENTRY:BEARISH": [
-    "2026-12-24 11:15:00+05:30"
+  "DL::BELRISE:UP": [
+    "2026-12-24"
   ],
-  "PIIND::BB_BREAK:BEARISH": [
-    "2026-12-24 11:30:00+05:30"
+  "DL::AEGISLOG:UP": [
+    "2026-12-24"
   ],
-  "TORNTPHARM::BB_REENTRY:BULLISH": [
-    "2026-12-24 13:15:00+05:30"
+  "DL::JUBLINGREA:UP": [
+    "2026-12-24"
   ],
-  "GODREJPROP::BB_REENTRY:BEARISH": [
-    "2026-12-24 12:00:00+05:30"
+  "DL::MARUTI:DOWN": [
+    "2026-12-24"
   ],
-  "BDL::BB_BREAK:BEARISH": [
-    "2026-12-24 10:15:00+05:30"
+  "DL::GODREJCP:DOWN": [
+    "2026-12-24"
   ],
-  "TCS::BB_BREAK60:BEARISH": [
-    "2026-12-24 11:15:00+05:30"
+  "DL::SAGILITY:DOWN": [
+    "2026-12-24"
   ],
-  "BSE::BB_BREAK:BEARISH": [
-    "2026-12-24 12:30:00+05:30"
+  "DL::ASTRAL:DOWN": [
+    "2026-12-24"
   ],
-  "HYUNDAI::BB_REENTRY:BEARISH": [
-    "2026-12-24 14:15:00+05:30"
+  "DL::TECHM:DOWN": [
+    "2026-12-24"
   ],
-  "BSE::BB_REENTRY:BEARISH": [
-    "2026-12-24 15:00:00+05:30"
+  "DL::BRITANNIA:DOWN": [
+    "2026-12-24"
   ],
-  "NATGASMINI::BB_REENTRY:BEARISH": [
-    "2026-12-24 20:45:00+05:30"
+  "DL::UNITDSPR:DOWN": [
+    "2026-12-24"
   ],
-  "SILVERM::BB_REENTRY:BULLISH": [
-    "2026-12-24 21:00:00+05:30"
+  "DL::VOLTAS:DOWN": [
+    "2026-12-24"
   ],
-  "SILVERM::BB_BREAK5:BEARISH": [
-    "2026-12-24 23:15:00+05:30"
+  "DL::COCHINSHIP:DOWN": [
+    "2026-12-24"
   ],
-  "GOLDM::BB_BREAK5:BEARISH": [
-    "2026-12-24 23:20:00+05:30"
+  "DL::ASIANPAINT:DOWN": [
+    "2026-12-24"
   ],
-  "GOLDM::BB_BREAK:BEARISH": [
-    "2026-12-24 23:15:00+05:30"
+  "DL::MPHASIS:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::TATAPOWER:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::INDUSTOWER:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::DLF:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::INDIGO:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::BHARTIARTL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::DMART:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::SRF:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::PERSISTENT:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::KEI:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::HAVELLS:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::POLYCAB:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ASHOKLEY:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::BLUESTARCO:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::COLPAL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::VEDPOWER:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::ZEEL:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::WELSPUNLIV:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::CHOICEIN:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::CARTRADE:DOWN": [
+    "2026-12-24"
+  ],
+  "DL::PVRINOX:DOWN": [
+    "2026-12-24"
+  ],
+  "DLIST_META:ASOF": [
+    "2026-12-24"
+  ],
+  "BB15_PASS:DONE": [
+    "2026-12-25 09:15:00|A",
+    "2026-12-25 09:15:00|B",
+    "2026-12-25 09:30:00|A",
+    "2026-12-25 09:30:00|B",
+    "2026-12-25 09:45:00|A",
+    "2026-12-25 09:45:00|B",
+    "2026-12-25 09:00:00|B60",
+    "2026-12-25 10:00:00|A",
+    "2026-12-25 10:00:00|B",
+    "2026-12-25 09:15:00|A60",
+    "2026-12-25 10:15:00|A",
+    "2026-12-25 10:15:00|B",
+    "2026-12-25 10:30:00|A",
+    "2026-12-25 10:30:00|B",
+    "2026-12-25 10:45:00|A",
+    "2026-12-25 10:45:00|B",
+    "2026-12-25 10:00:00|B60",
+    "2026-12-25 11:00:00|A",
+    "2026-12-25 11:00:00|B",
+    "2026-12-25 10:15:00|A60",
+    "2026-12-25 11:15:00|A",
+    "2026-12-25 11:15:00|B",
+    "2026-12-25 11:30:00|A",
+    "2026-12-25 11:30:00|B",
+    "2026-12-25 11:45:00|A",
+    "2026-12-25 11:45:00|B",
+    "2026-12-25 11:00:00|B60",
+    "2026-12-25 12:00:00|A",
+    "2026-12-25 12:00:00|B",
+    "2026-12-25 11:15:00|A60",
+    "2026-12-25 12:15:00|A",
+    "2026-12-25 12:15:00|B",
+    "2026-12-25 12:30:00|A",
+    "2026-12-25 12:30:00|B",
+    "2026-12-25 12:45:00|A",
+    "2026-12-25 12:45:00|B",
+    "2026-12-25 12:00:00|B60",
+    "2026-12-25 13:00:00|A",
+    "2026-12-25 13:00:00|B",
+    "2026-12-25 12:15:00|A60",
+    "2026-12-25 13:15:00|A",
+    "2026-12-25 13:15:00|B",
+    "2026-12-25 13:30:00|A",
+    "2026-12-25 13:30:00|B",
+    "2026-12-25 13:45:00|A",
+    "2026-12-25 13:45:00|B",
+    "2026-12-25 13:00:00|B60",
+    "2026-12-25 14:00:00|A",
+    "2026-12-25 14:00:00|B",
+    "2026-12-25 13:15:00|A60"
+  ],
+  "OPEN15M_REPORT:DONE": [
+    "2026-12-25"
   ]
 }
