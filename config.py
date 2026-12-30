@@ -1766,3 +1766,11 @@ BB_SQUEEZE_ONLY = False          # squeeze is INFORMATION now (bold tag when the
 BB_CONSOL_MUST = False           # consolidation box is INFORMATION now
 BB_CONSOL_NEAR_MID_MUST = False
 BB_MSG_SHORT = True              # short BB alert message (set False for the long one)
+
+# ---- 2026-12-31 ----
+BB_SQUEEZE_ONLY = True            # squeeze break is a MUST again
+BB15_NO_ALERT_BEFORE = "09:30"    # 15-min BB alerts: ignore candles that START before 09:30 (so no 09:30 alert for the 09:15 candle)
+for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
+    BB_RULES[_k]["same_color"] = True       # the candle before the alert candle must have the same colour
+    BB_RULES[_k]["outside_max"] = 99.5      # candle 100% outside the band (nothing inside) -> no alert
+    BB_RULES[_k]["mid_no_touch"] = True     # candle touching the middle band (low <= middle for BUY, high >= middle for SELL) -> no alert
