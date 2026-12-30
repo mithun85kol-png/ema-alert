@@ -1401,7 +1401,7 @@ BB_RULES = {
     # FINAL (2026-11-28): close outside the band + RSI + MACD side are MUST; volume / wick / % outside / previous-candle colour are NOT conditions
     "stock_15":    {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 40, "rsi_must": False, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # 90 chosen F&O stocks, 15-min
     "comm_idx_15": {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 20, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False},   # commodity + index, 15-min
-    "comm_idx_5":  {"rsi_hi": 65, "rsi_lo": 35, "wick_max": 100, "outside_min": 0, "rsi_must": True, "macd_must": True, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "any_one": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
+    "comm_idx_5":  {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 20, "rsi_must": True, "macd_must": False, "macd_cross": False, "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": True, "move_must": False, "any_one": False, "same_color": False},   # commodity (from 17:00) + index, 5-min
 }
 BB_RSI_UPPER = 60
 BB_RSI_LOWER = 40
@@ -1687,8 +1687,8 @@ BB_ALERT_STOCKS = True                # stock BB break ON (only daily-list stock
 STOCK_BB_DAILY_FILTER = True
 BB_1H_ENABLED = True
 BB_1H_BREAK_ENABLED = True            # 1-hour BB break for stock (daily list) / index / commodity
-_BB_RULE_FINAL = {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 25, "rsi_must": True, "macd_must": True, "macd_cross": False,
-                  "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": False, "move_must": False, "same_color": False}
+_BB_RULE_FINAL = {"rsi_hi": 60, "rsi_lo": 40, "wick_max": 100, "outside_min": 20, "rsi_must": True, "macd_must": False, "macd_cross": False,
+                  "macd_cross_n": 6, "vol_must": False, "wick_must": False, "outside_must": True, "move_must": False, "same_color": False}
 BB_RULES["stock_15"] = dict(_BB_RULE_FINAL)
 BB_RULES["stock_60"] = dict(_BB_RULE_FINAL)
 BB_RULES["comm_idx_15"] = dict(_BB_RULE_FINAL)
@@ -1760,3 +1760,9 @@ RSI_SCREEN_MIN_AVG_TURNOVER_CR = 50   # same liquidity rule as the daily BB summ
 DAILY_TODAY_FROM_INTRADAY = True   # after 15:31 build today's daily candle from 1-min data when the Upstox daily endpoint has no row for today
 RSI_SCREEN_MONTHLY_MIN = 60
 RSI_SCREEN_DAILY_MAX = 42
+
+# ---- 2026-12-30 ----
+BB_SQUEEZE_ONLY = False          # squeeze is INFORMATION now (bold tag when the break was a squeeze break), not a must
+BB_CONSOL_MUST = False           # consolidation box is INFORMATION now
+BB_CONSOL_NEAR_MID_MUST = False
+BB_MSG_SHORT = True              # short BB alert message (set False for the long one)

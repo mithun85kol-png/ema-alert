@@ -8005,7 +8005,7 @@ def send_bb_summary(hits, now_ist, kind):
                 _s2 = f"S {_zt(_sr['sup']) if _sr.get('sup') else 'nei'} \u00b7 R {_zt(_sr['res']) if _sr.get('res') else 'nei'}"
                 _srline = f"{_s1} \u00b7 {_s2}"
                 top += f"\n{_srline}"
-            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
+            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off" and not getattr(config, "BB_MSG_SHORT", False):
                 try:   # option chain support tick on TOP (chain data is cached, so the tap block below reuses it)
                     get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False)
                     top += option_chain_top_line(h["symbol"], bull)
@@ -8081,7 +8081,7 @@ def send_bb_summary(hits, now_ist, kind):
                 body.append(f"\U0001F4C5 1 mash: {h['month_pct']:+.1f}% ({h.get('month_days')} din)")
             _opt = ""
             _evl = ""
-            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off":
+            if ((h.get("is_fno") and kindtxt == "F&O") or kindtxt == "Index") and getattr(config, "BB_MSG_OPTIONS", "full") != "off" and not getattr(config, "BB_MSG_SHORT", False):
                 _opt = get_atm_option_text(h["symbol"], h.get("instrument_key"), now_ist.date(), short=False) or ""
                 if _opt:
                     _opt += option_verdict(h["symbol"], bull)
@@ -8091,7 +8091,27 @@ def send_bb_summary(hits, now_ist, kind):
                     body.append(ev)
                     _evl = ev
             _it = f"{top}\n<blockquote expandable>" + "\n".join(body) + "</blockquote>"
-            if getattr(config, "BB_MSG_COMPACT", True):   # 2026-12-05: SHORT message (4 lines on top, 3-4 lines inside the tap)
+            _short = bool(getattr(config, "BB_MSG_SHORT", False)) and h.get("mode") not in ("reversal", "pullback")
+            if _short:   # 2026-12-30: SHORT message - 4-5 lines + one tap
+                _ls = []
+                if h.get("squeeze"):
+                    _ls.append(f"\U0001F525 <b>SQUEEZE BREAK</b> \u2014 {h['squeeze']['n']} candle squeeze er por " + ("BUY \U0001F4C8" if bull else "SELL \U0001F4C9"))
+                elif h.get("squeeze_info"):
+                    _ls.append(f"\U0001F525 Squeeze: {h['squeeze_info']['n']} candle (info)")
+                _ls.append(f"{icon} <b>{_html.escape(h['symbol'])}</b> <b>[{kindtxt}]</b>{_lot}{sec}  " + "  \u00b7  ".join(links))
+                _ls.append(f"{h['close']:g}{mv} \u00b7 RSI {h['rsi']:.1f} \u00b7 {mk(h.get('macd_ok'))}MACD (info)")
+                _cs = h.get("consol")
+                if _cs:
+                    _slp2 = (f" \u00b7 SL middle band {_cs['mid']:.2f} (~{abs(h['close'] - _cs['mid']) / h['close'] * 100.0:.1f}%)") if _cs.get("mid") is not None and h.get("close") else ""
+                    _ls.append(f"\U0001F4E6 Box {_cs['n']} candle ({_cs['ratio']:.1f}x ATR) {mk(bool(_cs['ok'] and _cs['broke']))}{_slp2} (info)")
+                if _dm:
+                    _ls.append("\U0001F4CA " + _dwm_text(_dm))
+                _qb = f"{str(h['candle_time'])[11:16]} \u00b7 BB({getattr(config, 'BB_STD', 1.2):g}) {'upper' if bull else 'lower'} band {band:.2f} er baire CLOSE"
+                if h.get("ohlc"):
+                    _o3, _h3, _l3, _c3 = h["ohlc"]
+                    _qb += f"\nO {_o3:g} \u00b7 H {_h3:g} \u00b7 L {_l3:g} \u00b7 C {_c3:g}"
+                _it = "\n".join(_ls) + f"\n<blockquote expandable>{_qb}</blockquote>"
+            elif getattr(config, "BB_MSG_COMPACT", True):   # 2026-12-05: SHORT message (4 lines on top, 3-4 lines inside the tap)
                 try:
                     _first = top.split("\n")[0]
                     _rv = [x for x in top.split("\n") if "REVERSAL" in x]
@@ -8152,7 +8172,7 @@ def send_bb_summary(hits, now_ist, kind):
                     _it = f"{_top2}\n<blockquote expandable>" + "\n".join(_tb) + "</blockquote>"
                 except Exception as _e:
                     print(f"BB compact message failed for {h.get('symbol')}: {_e}", flush=True)
-            if _opt:   # option chain in its OWN tap
+            if _opt and not _short:   # option chain in its OWN tap
                 _it += "\n\U0001F3AF <b>Option chain</b> (tap)\n<blockquote expandable>" + _opt + "</blockquote>"
             items.append(_it)
         except Exception as e:
