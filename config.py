@@ -1776,3 +1776,7 @@ for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
     BB_RULES[_k]["mid_no_touch"] = True     # candle touching the middle band (low <= middle for BUY, high >= middle for SELL) -> no alert
 
 BB_MID_TOUCH_IGNORE_IF_SQUEEZE = True   # middle-band touch rule is skipped when the band is narrow (squeeze break); it only applies to wide-band candles
+
+# 2026-12-31 (later): a candle that is 100% outside the band IS allowed again (outside_max off)
+for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
+    BB_RULES[_k]["outside_max"] = 0
