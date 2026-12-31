@@ -1780,3 +1780,7 @@ BB_MID_TOUCH_IGNORE_IF_SQUEEZE = True   # middle-band touch rule is skipped when
 # 2026-12-31 (later): a candle that is 100% outside the band IS allowed again (outside_max off)
 for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
     BB_RULES[_k]["outside_max"] = 0
+
+# 2026-12-31 (later): the "previous candle must have the same colour" rule is OFF again (a red/doji previous candle no longer blocks the alert)
+for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
+    BB_RULES[_k]["same_color"] = False
