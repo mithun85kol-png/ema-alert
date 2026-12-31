@@ -6528,12 +6528,6 @@ def _bb_rule_eval(d, i, bull, rule):
             mid_touch = (l <= _mid) if bull else (h >= _mid)
         except Exception:
             _mid, mid_touch = None, False
-        if mid_touch and getattr(config, "BB_MID_TOUCH_IGNORE_IF_SQUEEZE", True):
-            try:     # 2026-12-31: band narrow (squeeze) -> the candle is allowed to touch the middle band
-                if _bb_squeeze_info(d, i):
-                    mid_touch = False
-            except Exception:
-                pass
         mv_pct = (abs(c - o) / o * 100.0) if o else 0.0          # the alert candle's own move (open -> close), in %
         _mv_max = float(getattr(config, "BB_MAX_CANDLE_MOVE_PCT", 0) or 0)
         move_ok = (_mv_max <= 0) or (mv_pct < _mv_max)          # 2026-12-01: a candle that already moved >= 2% is too extended: no alert
