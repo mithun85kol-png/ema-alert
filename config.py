@@ -1789,3 +1789,16 @@ for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
 # 2027-01-01: doji / tiny-body candles (body < 30% of the candle range) are no breakout: no BB alert. Live pass waits up to 12 x 3 s for the last 1-min bar.
 BB_MIN_BODY_PCT = 30
 BB_LIVE_LAG_RETRIES = 12
+
+# 2027-01-01 (v209): ONLY the FIRST candle that closes outside the band may alert (and it must pass every rule incl. RSI). If the first candle fails (RSI etc.), the 2nd/3rd outside candles never alert; the next fresh first candle (previous candle closed inside the band) can.
+BB_QUIET_CANDLES = 1
+BB_NEXT_CANDLE_IF_WICK = False
+
+# 2027-01-01 (v210): RSI 59 / 41 for every BB rule
+BB_RSI_UPPER = 59
+BB_RSI_LOWER = 41
+for _k in list(BB_RULES):
+    BB_RULES[_k]["rsi_hi"] = 59
+    BB_RULES[_k]["rsi_lo"] = 41
+_BB_RULE_FINAL["rsi_hi"] = 59
+_BB_RULE_FINAL["rsi_lo"] = 41
