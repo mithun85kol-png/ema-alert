@@ -6494,6 +6494,8 @@ def _bb_rule_eval(d, i, bull, rule):
             return None
         wick = (((h - c) if bull else (c - l)) / rng) * 100.0   # wick on the signal side (bullish: upper, bearish: lower) as % of the candle range
         out_pct = ((h - max(l, band)) / rng if bull else (min(h, band) - l) / rng) * 100.0
+        body_pct = abs(c - o) / rng * 100.0                      # 2027-01-01: candle body as % of its range (doji / tiny body = weak breakout)
+        body_ok = body_pct + 1e-9 >= float(getattr(config, "BB_MIN_BODY_PCT", 0) or 0)
         rsi = float(r["rsi"])
         rsi_ok = rsi >= _rsi_th(rule)[0] if bull else rsi <= _rsi_th(rule)[1]
         gap = float(r["macd"]) - float(r["macd_sig"])
@@ -6542,11 +6544,11 @@ def _bb_rule_eval(d, i, bull, rule):
         cross_recent = cross_ago is not None and cross_ago <= int(getattr(config, "BB_ANY_MACD_CROSS_AGE", 2))
         vol_real = vol_ratio is not None and vol_ratio > float(getattr(config, "BB_VOL_VS_PREV_MIN", 1.0))
         any_ok = bool(rsi_ok or cross_recent or vol_real)
-        ok = not (full_out or (rule.get("mid_no_touch") and mid_touch)
+        ok = not (full_out or (not body_ok) or (rule.get("mid_no_touch") and mid_touch)
                   or (rule.get("outside_must", True) and not out_ok) or (rule.get("move_must", True) and not move_ok) or (rule.get("rsi_must") and not rsi_ok) or (rule.get("macd_must") and not macd_ok)
                   or (rule.get("vol_must") and not vol_ok) or (rule.get("same_color") and not same_ok)
                   or (rule.get("any_one") and not any_ok))
-        return {"ok": ok, "wick_ok": wick <= float(rule.get("wick_max", 20)) + 1e-9, "wick_pct": wick, "outside_pct": out_pct, "outside_ok": out_ok,
+        return {"ok": ok, "wick_ok": wick <= float(rule.get("wick_max", 20)) + 1e-9, "wick_pct": wick, "outside_pct": out_pct, "outside_ok": out_ok, "body_pct": body_pct, "body_ok": body_ok,
                 "rsi": rsi, "rsi_ok": rsi_ok, "macd_ok": macd_ok, "macd_side_ok": side_ok, "macd_cross_ago": cross_ago, "macd_cross_time": cross_time,
                 "macd_gap": gap, "macd_gap_pct": (abs(gap) / abs(c) * 100.0) if c else None,
                 "vol_ratio": vol_ratio, "vol_ok": vol_ok, "same_ok": same_ok, "full_out": full_out, "mid_touch": mid_touch, "close": c, "move_pct": mv_pct, "move_ok": move_ok,
@@ -6573,6 +6575,8 @@ def _bb_signal(d, i, bull, rule, name=""):
                 why.append(f"RSI {cur['rsi']:.1f} (need {'>=' if bull else '<='} {_rsi_th(rule)[0] if bull else _rsi_th(rule)[1]:g})")
             if rule.get("macd_must") and not cur["macd_ok"]:
                 why.append(f"MACD {cur['macd_gap']:+.4f} vs signal (need {'above' if bull else 'below'}" + (f", cross within {int(rule.get('macd_cross_n', getattr(config, 'BB_MACD_CROSS_LOOKBACK', 3)))} candles; last cross {cur.get('macd_cross_ago')} ago)" if rule.get("macd_cross") else ")"))
+            if not cur.get("body_ok", True):
+                why.append(f"candle body only {cur['body_pct']:.0f}% of range (min {float(getattr(config, 'BB_MIN_BODY_PCT', 0)):g}%) - doji / weak candle")
             if cur.get("full_out"):
                 why.append(f"candle {cur['outside_pct']:.0f}% band er baire (puro baire, bhitore kichu nei)")
             if rule.get("mid_no_touch") and cur.get("mid_touch"):

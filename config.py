@@ -1472,7 +1472,7 @@ BB_5MIN_PARALLEL = False
 
 # bb_live = one long-running job that scans a few seconds after every candle close (see main._run_bb_live)
 BB_LIVE_DELAY_SEC = 6       # seconds after the candle close before the pass starts
-BB_LIVE_LAG_RETRIES = 4     # re-ask Upstox (3 s apart) when the last 1-min bar is not published yet
+BB_LIVE_LAG_RETRIES = 12    # re-ask Upstox (3 s apart) when the last 1-min bar is not published yet
 
 # 2026-11-29: ORB 15-min alert on the 10-min BB pass: range = 09:15-09:30 high/low, a 10-min candle (from the 2nd, 09:25-09:35) must
 # CLOSE beyond it AND on the right side of the session VWAP. Stocks only (the 90 chosen), once per stock per day per direction.
@@ -1784,3 +1784,8 @@ for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
 # 2026-12-31 (later): the "previous candle must have the same colour" rule is OFF again (a red/doji previous candle no longer blocks the alert)
 for _k in ("stock_15", "stock_60", "comm_idx_15", "comm_idx_60", "comm_idx_5"):
     BB_RULES[_k]["same_color"] = False
+
+
+# 2027-01-01: doji / tiny-body candles (body < 30% of the candle range) are no breakout: no BB alert. Live pass waits up to 12 x 3 s for the last 1-min bar.
+BB_MIN_BODY_PCT = 30
+BB_LIVE_LAG_RETRIES = 12
